@@ -1,0 +1,169 @@
+<Window x:Class="Companion.System32TimerWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="System32 - таймер Фам"
+        Width="520"
+        Height="500"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        ResizeMode="NoResize"
+        ShowInTaskbar="False"
+        Topmost="True"
+        WindowStartupLocation="Manual">
+
+  <Border Background="#FB1A0B10"
+          CornerRadius="18"
+          Padding="24,16,24,18"
+          BorderBrush="#F2FF3355"
+          BorderThickness="2">
+    <Border.Effect>
+      <DropShadowEffect BlurRadius="28" ShadowDepth="5" Opacity="0.72" Color="Black"/>
+    </Border.Effect>
+
+    <StackPanel>
+      <DockPanel LastChildFill="True">
+        <Button x:Name="CloseButton"
+                DockPanel.Dock="Right"
+                Width="28"
+                Height="28"
+                Content="✕"
+                ToolTip="Закрыть окно"
+                Cursor="Hand"
+                FontFamily="Segoe UI"
+                FontSize="12"
+                Foreground="#FFB7A3AB"
+                Background="Transparent"
+                BorderThickness="0"
+                Click="OnCloseClick"/>
+        <TextBlock Text="SYSTEM32 · УДАЛЕНИЕ ФАЙЛОВ"
+                   Foreground="#FFFF8095"
+                   FontFamily="Segoe UI"
+                   FontSize="11"
+                   FontWeight="SemiBold"
+                   VerticalAlignment="Center"/>
+      </DockPanel>
+
+      <TextBlock x:Name="HeadlineText"
+                 Text="Извинись перед Фам!"
+                 Foreground="#FFFFF2F4"
+                 FontFamily="Segoe UI"
+                 FontSize="24"
+                 FontWeight="Bold"
+                 TextWrapping="Wrap"
+                 Margin="0,6,0,0"/>
+
+      <TextBlock x:Name="StatusText"
+                 Text="Фам в ярости: она уже удаляет папку System32 и ждёт извинений. Останови таймер, пока не дошло до нуля!"
+                 Foreground="#FFF0D7DC"
+                 FontFamily="Segoe UI"
+                 FontSize="13"
+                 LineHeight="18"
+                 TextWrapping="Wrap"
+                 Margin="0,5,0,0"/>
+
+      <TextBlock x:Name="TimerText"
+                 Text="00:30"
+                 Foreground="#FFFF4D6D"
+                 FontFamily="Consolas"
+                 FontSize="68"
+                 FontWeight="Bold"
+                 HorizontalAlignment="Center"
+                 Margin="0,4,0,0"/>
+
+      <TextBlock x:Name="TimerCaption"
+                 Text="до полного удаления System32"
+                 Foreground="#FFD7A3AE"
+                 FontFamily="Segoe UI"
+                 FontSize="12"
+                 HorizontalAlignment="Center"/>
+
+      <ProgressBar x:Name="CountdownBar"
+                   Height="10"
+                   Margin="0,8,0,10"
+                   Minimum="0"
+                   Maximum="30"
+                   Value="30"
+                   Foreground="#FFFF3355"
+                   Background="#33FFFFFF"
+                   BorderThickness="0"/>
+
+      <TextBox x:Name="DeleteLog"
+               Height="96"
+               IsReadOnly="True"
+               IsReadOnlyCaretVisible="False"
+               IsTabStop="False"
+               Focusable="False"
+               TextWrapping="NoWrap"
+               AcceptsReturn="True"
+               VerticalScrollBarVisibility="Auto"
+               HorizontalScrollBarVisibility="Disabled"
+               FontFamily="Consolas"
+               FontSize="11"
+               Foreground="#FFD7A3AE"
+               Background="#FF150C11"
+               BorderBrush="#33FF8095"
+               BorderThickness="1"
+               Padding="8,6"/>
+
+      <TextBlock x:Name="DeleteCounterText"
+                 Text="Удалено файлов: 0 из 4 786"
+                 Foreground="#FFB7A3AB"
+                 FontFamily="Consolas"
+                 FontSize="11"
+                 HorizontalAlignment="Right"
+                 Margin="0,4,0,0"/>
+
+      <TextBlock Text="Напиши извинение перед Фам:"
+                 Foreground="#FFE8DDE0"
+                 FontFamily="Segoe UI"
+                 FontSize="12"
+                 FontWeight="SemiBold"
+                 Margin="0,8,0,0"/>
+
+      <Grid Margin="0,5,0,0">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*"/>
+          <ColumnDefinition Width="Auto"/>
+        </Grid.ColumnDefinitions>
+
+        <TextBox x:Name="ApologyBox"
+                 Grid.Column="0"
+                 Height="36"
+                 FontFamily="Segoe UI"
+                 FontSize="14"
+                 VerticalContentAlignment="Center"
+                 Background="#FF261218"
+                 Foreground="#FFF2F2F7"
+                 CaretBrush="#FFFF8095"
+                 BorderBrush="#66FF8095"
+                 BorderThickness="1"
+                 Padding="9,0"
+                 KeyDown="OnApologyKeyDown"/>
+
+        <Button x:Name="ApologyButton"
+                Grid.Column="1"
+                Content="Извиниться"
+                Height="36"
+                Margin="8,0,0,0"
+                Padding="14,0"
+                Cursor="Hand"
+                FontFamily="Segoe UI"
+                FontSize="13"
+                FontWeight="SemiBold"
+                Foreground="White"
+                Background="#FFFF3355"
+                BorderThickness="0"
+                Click="OnApologyClick"/>
+      </Grid>
+
+      <TextBlock x:Name="HintText"
+                 Text="Например: «Прости, Фам, я был неправ»."
+                 Foreground="#FFB7A3AB"
+                 FontFamily="Segoe UI"
+                 FontSize="11"
+                 TextWrapping="Wrap"
+                 Margin="0,6,0,0"/>
+    </StackPanel>
+  </Border>
+</Window>

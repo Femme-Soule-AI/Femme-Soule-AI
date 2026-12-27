@@ -1,0 +1,481 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Шашки с Фам</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='28' fill='%237a2f45' stroke='%23f3d6a4' stroke-width='4'/%3E%3Ccircle cx='32' cy='32' r='14' fill='%23f7ead8'/%3E%3C/svg%3E">
+<style>
+  :root {
+    color-scheme: dark;
+    --bg-0: #100a13;
+    --bg-1: #1c1122;
+    --bg-2: #2a1730;
+    --panel: rgba(35, 21, 40, 0.86);
+    --line: rgba(243, 214, 164, 0.22);
+    --gold: #f3d6a4;
+    --gold-2: #d7a66a;
+    --rose: #ff6b8a;
+    --rose-2: #b83a5a;
+    --text: #f7ecf0;
+    --muted: #b9a7b3;
+    --light-sq: #e9d5bb;
+    --light-sq-2: #dcc3a4;
+    --dark-sq: #6e2e41;
+    --dark-sq-2: #552232;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; }
+  body {
+    color: var(--text);
+    font-family: "Segoe UI", Tahoma, Arial, sans-serif;
+    background:
+      radial-gradient(1100px 700px at 12% 8%, rgba(184, 58, 90, 0.30), transparent 62%),
+      radial-gradient(900px 650px at 92% 92%, rgba(110, 58, 128, 0.32), transparent 60%),
+      linear-gradient(145deg, var(--bg-1), var(--bg-0) 55%, #170d1d);
+    user-select: none;
+  }
+  body::before {
+    content: "";
+    position: fixed; inset: 0; pointer-events: none; opacity: .35;
+    background-image: radial-gradient(rgba(255,255,255,.045) 1px, transparent 1px);
+    background-size: 22px 22px;
+  }
+  .app {
+    position: relative;
+    display: flex; align-items: center; justify-content: center;
+    gap: clamp(18px, 3vw, 40px);
+    height: 100vh; padding: 18px clamp(18px, 3vw, 42px);
+  }
+  .board-wrap { flex: 0 0 auto; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+  .board {
+    width: min(84vh, calc(100vw - 420px), 710px);
+    min-width: 300px;
+    aspect-ratio: 1 / 1;
+    display: grid;
+    grid-template-columns: repeat(8, 1fr);
+    border-radius: 16px;
+    overflow: hidden;
+    border: 5px solid #3a1e2b;
+    outline: 2px solid rgba(243, 214, 164, 0.35);
+    outline-offset: 3px;
+    box-shadow: 0 28px 70px rgba(0, 0, 0, 0.62), 0 0 0 1px rgba(0,0,0,.5) inset;
+    background: #241019;
+  }
+  .sq {
+    position: relative;
+    border: 0; margin: 0; padding: 0;
+    display: flex; align-items: center; justify-content: center;
+    min-width: 0; min-height: 0;
+    font: inherit;
+    appearance: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .sq:focus { outline: none; }
+  .sq.light { background: linear-gradient(135deg, var(--light-sq), var(--light-sq-2)); }
+  .sq.dark {
+    background: linear-gradient(135deg, var(--dark-sq), var(--dark-sq-2));
+    cursor: pointer;
+  }
+  .board.waiting .sq.dark { cursor: default; }
+  .board.waiting .piece { opacity: .42; filter: saturate(.8); }
+  .sq.last::before {
+    content: "";
+    position: absolute; inset: 0;
+    background: rgba(255, 214, 130, 0.14);
+    box-shadow: inset 0 0 0 2px rgba(255, 214, 130, 0.34);
+    pointer-events: none;
+  }
+  .sq.selected::after {
+    content: "";
+    position: absolute; inset: 5%;
+    border-radius: 12px;
+    border: 3px solid #ffd56e;
+    box-shadow: 0 0 16px rgba(255, 213, 110, 0.7), inset 0 0 10px rgba(255, 213, 110, 0.35);
+    pointer-events: none;
+  }
+  .sq.target::before {
+    content: "";
+    position: absolute; width: 28%; height: 28%;
+    border-radius: 50%;
+    background: rgba(255, 224, 140, 0.9);
+    box-shadow: 0 0 14px rgba(255, 213, 110, 0.8);
+    pointer-events: none;
+  }
+  .piece {
+    position: relative; z-index: 1;
+    width: 76%; height: 76%;
+    border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    transition: transform .12s ease, opacity .25s ease;
+  }
+  .piece.w {
+    background: radial-gradient(circle at 35% 28%, #fffdf8 0%, #f2e4d2 46%, #c9ad8e 100%);
+    border: 2px solid #6b5140;
+    box-shadow: inset 0 -5px 9px rgba(80, 50, 30, 0.30), 0 5px 9px rgba(0, 0, 0, 0.45);
+  }
+  .piece.b {
+    background: radial-gradient(circle at 35% 28%, #604958 0%, #33242f 46%, #140d15 100%);
+    border: 2px solid #b58a56;
+    box-shadow: inset 0 -5px 9px rgba(0, 0, 0, 0.45), 0 5px 9px rgba(0, 0, 0, 0.5);
+  }
+  .piece.w.king { box-shadow: inset 0 -5px 9px rgba(80,50,30,.3), 0 0 0 2px rgba(173, 102, 36, .55), 0 5px 9px rgba(0,0,0,.45); }
+  .piece.b.king { box-shadow: inset 0 -5px 9px rgba(0,0,0,.45), 0 0 0 2px rgba(255, 213, 138, .6), 0 5px 9px rgba(0,0,0,.5); }
+  .piece .crown {
+    font-size: 46%; line-height: 1; transform: translateY(-1px);
+    text-shadow: 0 1px 1px rgba(0,0,0,.25);
+  }
+  .piece.w .crown { color: #8c4b22; }
+  .piece.b .crown { color: #ffd58a; }
+  .sq.target .piece { transform: scale(.94); }
+  .panel {
+    width: min(340px, 34vw);
+    min-width: 270px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 22px;
+    padding: 22px 22px 18px;
+    box-shadow: 0 22px 55px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255,255,255,.05);
+    backdrop-filter: blur(12px);
+  }
+  .brand { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
+  .sigil {
+    width: 44px; height: 44px; border-radius: 50%;
+    display: grid; place-items: center; flex: 0 0 auto;
+    background: radial-gradient(circle at 35% 28%, #a64562, #4b1e38 70%);
+    border: 1px solid rgba(243, 214, 164, 0.55);
+    color: var(--gold); font-size: 22px;
+    box-shadow: 0 6px 18px rgba(0,0,0,.45), inset 0 0 14px rgba(255, 190, 140, .15);
+  }
+  .brand h1 { font-family: Georgia, "Times New Roman", serif; font-size: 24px; line-height: 1.05; margin: 0; letter-spacing: .3px; }
+  .brand p { margin: 4px 0 0; color: var(--muted); font-size: 12px; }
+  .players { display: flex; flex-direction: column; gap: 8px; margin: 14px 0 16px; }
+  .player {
+    display: flex; align-items: center; gap: 10px;
+    padding: 9px 11px; border-radius: 13px;
+    border: 1px solid rgba(255,255,255,.07);
+    background: rgba(255,255,255,.035);
+    transition: border-color .2s, background .2s, transform .2s;
+  }
+  .player .dot {
+    width: 22px; height: 22px; border-radius: 50%; flex: 0 0 auto;
+    border: 2px solid #8d7460;
+    background: radial-gradient(circle at 35% 28%, #fffdf8, #d9c6ad);
+    box-shadow: 0 2px 5px rgba(0,0,0,.4);
+  }
+  .player.her .dot { border-color: #b58a56; background: radial-gradient(circle at 35% 28%, #604958, #1a101c); }
+  .player.unknown .dot { opacity: .35; border-style: dashed; background: transparent; }
+  .player small { display: block; color: var(--muted); font-size: 11px; letter-spacing: .5px; text-transform: uppercase; margin-bottom: 1px; }
+  .player strong { font-size: 15px; font-weight: 600; }
+  .player.active {
+    border-color: rgba(255, 213, 110, 0.62);
+    background: rgba(255, 213, 110, 0.10);
+    box-shadow: 0 0 18px rgba(255, 190, 110, 0.12);
+  }
+  .player.active .dot { animation: pulse 1.4s ease-in-out infinite; }
+  @keyframes pulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.12); } }
+  .status {
+    min-height: 52px;
+    display: flex; align-items: center;
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 20px; line-height: 1.22;
+    color: #fff4e2;
+    padding: 11px 13px;
+    border-radius: 13px;
+    border: 1px solid rgba(243, 214, 164, 0.22);
+    background: linear-gradient(135deg, rgba(122, 47, 69, 0.35), rgba(46, 25, 58, 0.38));
+  }
+  .hint { color: var(--muted); font-size: 12.5px; line-height: 1.45; margin: 10px 2px 0; min-height: 36px; }
+  .lastmove { color: var(--gold-2); font-size: 12px; min-height: 16px; margin: 8px 2px 0; letter-spacing: .2px; }
+  .reset {
+    width: 100%; margin-top: 14px;
+    padding: 11px 14px; border-radius: 12px;
+    border: 1px solid rgba(243, 214, 164, 0.35);
+    background: linear-gradient(135deg, rgba(255, 107, 138, 0.24), rgba(184, 58, 90, 0.28));
+    color: var(--text); font: inherit; font-weight: 600; font-size: 14px;
+    cursor: pointer; transition: transform .12s, filter .12s, opacity .2s;
+  }
+  .reset:hover:not(:disabled) { filter: brightness(1.12); }
+  .reset:active:not(:disabled) { transform: scale(.985); }
+  .reset:disabled { opacity: .38; cursor: default; }
+  .rules { color: rgba(185, 167, 179, 0.78); font-size: 11.5px; line-height: 1.45; margin: 14px 2px 0; }
+  body.offline .panel::after {
+    content: "Связь с Фам потеряна - проверь, запущена ли она";
+    display: block; margin-top: 10px; color: #ff9aa9; font-size: 12px;
+  }
+  @media (max-width: 880px), (max-height: 640px) {
+    .app { flex-direction: column; gap: 14px; padding: 12px; overflow: auto; height: auto; min-height: 100vh; }
+    html, body { overflow: auto; }
+    .board { width: min(86vw, 62vh, 620px); min-width: 260px; }
+    .panel { width: min(620px, 92vw); min-width: 0; padding: 14px 16px; }
+    .players { flex-direction: row; }
+    .player { flex: 1 1 0; }
+    .status { min-height: 0; font-size: 18px; }
+    .rules { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <main class="board-wrap">
+    <div id="board" class="board" role="grid" aria-label="Доска для русских шашек"></div>
+  </main>
+  <aside class="panel">
+    <div class="brand">
+      <div class="sigil" aria-hidden="true">&#9819;</div>
+      <div>
+        <h1>Шашки с Фам</h1>
+        <p>Фам Суль сама ведёт мышку, когда её ход</p>
+      </div>
+    </div>
+    <div class="players">
+      <div id="humanCard" class="player unknown">
+        <span class="dot" aria-hidden="true"></span>
+        <div><small>Ты</small><strong id="humanLabel">-</strong></div>
+      </div>
+      <div id="herCard" class="player her unknown">
+        <span class="dot" aria-hidden="true"></span>
+        <div><small>Фам</small><strong id="herLabel">-</strong></div>
+      </div>
+    </div>
+    <div id="status" class="status">Жду Фам…</div>
+    <div id="hint" class="hint">Скажи Фам: «давай сыграем в шашки».</div>
+    <div id="lastMove" class="lastmove"></div>
+    <button id="resetBtn" class="reset" type="button" disabled>Новая партия</button>
+    <p class="rules">Русские шашки: бой обязателен, дамки ходят и бьют на любое расстояние, простая шашка на последней линии становится дамкой. Стороны объявляются голосом перед началом: например, «я за белых, ты за чёрных».</p>
+  </aside>
+</div>
+<script>
+(() => {
+  "use strict";
+
+  const TOKEN = new URLSearchParams(location.search).get("k") || "";
+  const boardEl = document.getElementById("board");
+  const humanCard = document.getElementById("humanCard");
+  const herCard = document.getElementById("herCard");
+  const humanLabel = document.getElementById("humanLabel");
+  const herLabel = document.getElementById("herLabel");
+  const statusEl = document.getElementById("status");
+  const hintEl = document.getElementById("hint");
+  const lastMoveEl = document.getElementById("lastMove");
+  const resetBtn = document.getElementById("resetBtn");
+
+  function isDark(i) {
+    const r = i >> 3, c = i & 7;
+    return ((r + c) & 1) === 1;
+  }
+
+  const squares = [];
+  for (let i = 0; i < 64; i++) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "sq " + (isDark(i) ? "dark" : "light");
+    btn.dataset.i = String(i);
+    btn.setAttribute("role", "gridcell");
+    btn.setAttribute("aria-label", "клетка " + i);
+    boardEl.appendChild(btn);
+    squares.push(btn);
+  }
+
+  async function api(path, options) {
+    const sep = path.includes("?") ? "&" : "?";
+    const res = await fetch(path + sep + "k=" + encodeURIComponent(TOKEN), Object.assign({ cache: "no-store" }, options || {}));
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    return res;
+  }
+
+  let state = null;
+  let pieceKeys = new Array(64).fill(null);
+  let targetSet = new Set();
+  let lastSet = new Set();
+
+  function applyState(next) {
+    if (!next || typeof next.version !== "number") return;
+    if (state && next.version < state.version) return;
+    state = next;
+    render();
+  }
+
+  function render() {
+    if (!state) return;
+    const s = state;
+    targetSet = new Set(s.targets || []);
+    lastSet = new Set(s.lastMove || []);
+
+    for (let i = 0; i < 64; i++) {
+      const btn = squares[i];
+      const key = s.board[i] || "";
+      if (pieceKeys[i] !== key) {
+        pieceKeys[i] = key;
+        if (!key) {
+          btn.innerHTML = "";
+        } else {
+          const color = key.charAt(0) === "w" ? "w" : "b";
+          const king = key.charAt(1) === "k";
+          btn.innerHTML = '<span class="piece ' + color + (king ? " king" : "") + '">' +
+            (king ? '<span class="crown">&#9819;</span>' : "") + "</span>";
+        }
+      }
+      btn.classList.toggle("selected", s.selected === i);
+      btn.classList.toggle("target", targetSet.has(i));
+      btn.classList.toggle("last", lastSet.has(i));
+    }
+
+    const human = s.humanColor;
+    const her = s.herColor;
+    const humanName = human === "white" ? "белые" : human === "black" ? "чёрные" : "-";
+    const herName = her === "white" ? "белые" : her === "black" ? "чёрные" : "-";
+    humanLabel.textContent = humanName;
+    herLabel.textContent = herName;
+    humanCard.classList.toggle("unknown", !human);
+    herCard.classList.toggle("unknown", !her);
+    humanCard.classList.toggle("active", s.status === "playing" && s.turn === human);
+    herCard.classList.toggle("active", s.status === "playing" && s.turn === her);
+    boardEl.classList.toggle("waiting", s.status !== "playing");
+
+    let status = "";
+    let hint = "";
+    if (s.status === "waitingSides") {
+      status = "Скажи Фам, за какой цвет ты играешь";
+      hint = "«Фам, я играю за белых» или «Фам, я играю за чёрных». Она сядет за противоположный цвет.";
+    } else if (s.status === "playing") {
+      if (s.inProgress) {
+        if (s.turn === human) {
+          status = "Бей дальше, милый";
+          hint = "Нажми на следующую клетку для взятия - бой нужно довести до конца.";
+        } else {
+          status = "Фам продолжает бой…";
+          hint = "Она ведёт мышку и добивает серию взятий.";
+        }
+      } else if (s.turn === human) {
+        status = "Твой ход, милый";
+        hint = s.targets && s.targets.length
+          ? "Выбери, куда пойти подсвеченной шашкой."
+          : (human === "white" ? "Ты за белых и ходишь первым." : "Ты за чёрных. Бой обязателен.");
+      } else {
+        status = "Ход Фам…";
+        hint = "Она думает, а потом сама поведёт мышку к доске.";
+      }
+    } else if (s.status === "humanWon") {
+      status = "Ты победил, милого!";
+      hint = "Красиво обыграл. Нажми «Новая партия» или скажи Фам: «давай сыграем ещё».";
+    } else if (s.status === "herWon") {
+      status = "Фам выиграла!";
+      hint = "Твоя очередь отыграться, милый. Нажми «Новая партия».";
+    } else if (s.status === "draw") {
+      status = "Ничья";
+      hint = "Мы с тобой под стать друг другу, милый. Ещё партию?";
+    }
+
+    statusEl.textContent = status;
+    hintEl.textContent = hint;
+    lastMoveEl.textContent = s.lastMoveText ? "Последний ход: " + s.lastMoveText : "";
+    resetBtn.disabled = !s.sidesSet;
+    resetBtn.textContent = s.sidesSet ? "Новая партия" : "Ждём, пока объявят стороны";
+  }
+
+  boardEl.addEventListener("click", async (ev) => {
+    const btn = ev.target.closest(".sq");
+    if (!btn) return;
+    const square = Number(btn.dataset.i);
+    try {
+      const res = await api("/api/click", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ square })
+      });
+      const data = await res.json();
+      if (data && typeof data.version === "number") applyState(data);
+    } catch (err) { /* соединение мигнуло - следующий опрос догонит */ }
+  });
+
+  resetBtn.addEventListener("click", async () => {
+    if (resetBtn.disabled) return;
+    resetBtn.disabled = true;
+    try {
+      const res = await api("/api/reset", { method: "POST" });
+      applyState(await res.json());
+    } catch (err) { /* опрос сам подтянет состояние */ }
+    setTimeout(() => { if (state) resetBtn.disabled = !state.sidesSet; }, 450);
+  });
+
+  let pollTimer = 0;
+  async function poll() {
+    clearTimeout(pollTimer);
+    try {
+      const res = await api("/api/state");
+      applyState(await res.json());
+      document.body.classList.remove("offline");
+    } catch (err) {
+      document.body.classList.add("offline");
+    }
+    pollTimer = setTimeout(poll, 110);
+  }
+
+  let layoutTimer = 0;
+  async function postLayout() {
+    layoutTimer = 0;
+    const cells = [];
+    for (let i = 0; i < 64; i++) {
+      const r = squares[i].getBoundingClientRect();
+      cells.push(Math.round((r.left + r.width / 2) * 100) / 100, Math.round((r.top + r.height / 2) * 100) / 100);
+    }
+    try {
+      await api("/api/layout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ cells, w: window.innerWidth, h: window.innerHeight })
+      });
+    } catch (err) { /* повторим при следующем изменении */ }
+  }
+  function scheduleLayout() {
+    if (!layoutTimer) layoutTimer = setTimeout(postLayout, 70);
+  }
+  window.addEventListener("resize", scheduleLayout);
+  window.addEventListener("load", scheduleLayout);
+  if (window.ResizeObserver) {
+    try { new ResizeObserver(scheduleLayout).observe(boardEl); } catch (err) { /* старый браузер */ }
+  }
+
+  let mouseX = null, mouseY = null, mouseTimer = 0, mouseSending = false, mouseDirty = false;
+  let lastSentX = null, lastSentY = null;
+  async function flushMouse() {
+    mouseTimer = 0;
+    if (mouseX === null) return;
+    if (mouseSending) { mouseDirty = true; return; }
+    mouseSending = true;
+    try {
+      do {
+        mouseDirty = false;
+        const x = Math.round(mouseX * 100) / 100;
+        const y = Math.round(mouseY * 100) / 100;
+        if (x !== lastSentX || y !== lastSentY) {
+          lastSentX = x; lastSentY = y;
+          try {
+            await api("/api/mouse", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ x, y })
+            });
+          } catch (err) { /* не критично */ }
+        }
+      } while (mouseDirty);
+    } finally {
+      mouseSending = false;
+    }
+  }
+  window.addEventListener("mousemove", (ev) => {
+    mouseX = ev.clientX;
+    mouseY = ev.clientY;
+    if (!mouseTimer) mouseTimer = setTimeout(flushMouse, 55);
+  });
+
+  render();
+  poll();
+  postLayout();
+  setTimeout(postLayout, 350);
+  setTimeout(postLayout, 1200);
+})();
+</script>
+</body>
+</html>

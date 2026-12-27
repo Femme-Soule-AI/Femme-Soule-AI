@@ -1,0 +1,7 @@
+{
+  "click": ["greet_01.wav", "greet_02.wav"],
+  "listen": ["listen_01.wav"],
+  "answer": ["answer_01.wav", "answer_02.wav"],
+  "error": ["error_01.wav"],
+  "idle": ["idle_01.wav"]
+}

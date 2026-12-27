@@ -1,0 +1,38 @@
+{
+  "canvas": {
+    "width": 360,
+    "height": 420
+  },
+  "animations": {
+    "idle": {
+      "frames": [
+        "idle/0001.png",
+        "idle/0002.png",
+        "idle/0003.png",
+        "idle/0004.png"
+      ],
+      "fps": 8,
+      "loop": true
+    },
+    "click": {
+      "frames": [
+        "click/0001.png",
+        "click/0002.png",
+        "click/0003.png"
+      ],
+      "fps": 14,
+      "loop": false,
+      "next": "idle"
+    },
+    "talk": {
+      "frames": [
+        "talk/0001.png",
+        "talk/0002.png",
+        "talk/0003.png",
+        "talk/0004.png"
+      ],
+      "fps": 10,
+      "loop": true
+    }
+  }
+}

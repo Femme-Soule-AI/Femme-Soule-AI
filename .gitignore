@@ -1,0 +1,30 @@
+# Сборка .NET
+bin/
+obj/
+**/bin/
+**/obj/
+TestResults/
+*.user
+*.suo
+
+# Личные данные и журналы (создаются рядом с exe при запуске)
+settings.json
+data/
+*.db
+*.db-shm
+*.db-wal
+*.log
+notes.txt
+
+# Скачанная модель Whisper (используйте scripts/download-whisper-model.ps1)
+src/Companion.App/assets/speech/*.bin
+*.part
+
+# Резервные копии и мусор редакторов
+*.bak
+*.tmp
+.vs/
+.idea/
+.vscode/
+Thumbs.db
+.DS_Store
