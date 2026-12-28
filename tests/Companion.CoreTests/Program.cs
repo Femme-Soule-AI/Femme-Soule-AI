@@ -2556,13 +2556,194 @@ if (Environment.GetEnvironmentVariable("COMPANION_LIVE_SEARCH") == "1")
         "System32: реплики не разоблачают постановку и звучат как настоящая угроза");
 }
 
+// ---------- голосовой запуск файлов: фразы, путь, запуск и проверка ввода ----------
+
+{
+    Check(VoiceLauncher.NormalizePhrase("Фам, открой доту, пожалуйста!") == "открой доту" &&
+          VoiceLauncher.NormalizePhrase("Фам Суль, открой-ка доту 2!") == "открой доту 2" &&
+          VoiceLauncher.NormalizePhrase("  ОТКРОЙ   ДОТУ  ") == "открой доту" &&
+          VoiceLauncher.NormalizePhrase("") == "" &&
+          VoiceLauncher.NormalizePhrase("Фам, пожалуйста") == "",
+        "Голосовой запуск: нормализация фразы убирает регистр, пунктуацию, обращение «фам» и «пожалуйста»");
+
+    Check(VoiceLauncher.PhraseKey("Открой доту 2") == VoiceLauncher.PhraseKey("открой доту2") &&
+          VoiceLauncher.PhraseKey("Открой доту 2") == "откройдоту2",
+        "Голосовой запуск: ключ фразы не зависит от пробелов между словом и цифрой");
+
+    var launchEntries = new List<VoiceLaunchEntry>
+    {
+        new() { Phrase = "открой доту", Path = @"F:\SteamLibrary\steamapps\common\dota 2 beta\game\bin\win64\dota2.exe" },
+        new() { Phrase = "открой блокнот", Path = @"C:\Windows\System32\notepad.exe" },
+        new() { Phrase = "   ", Path = @"C:\Windows\notepad.exe" }
+    };
+    Check(VoiceLauncher.TryFindMatch(launchEntries, "Фам, открой доту, пожалуйста!", out var foundLaunch) &&
+          ReferenceEquals(foundLaunch, launchEntries[0]),
+        "Голосовой запуск: «Фам, открой доту, пожалуйста» находит команду открытия dota2.exe");
+    Check(VoiceLauncher.TryFindMatch(launchEntries, "ОТКРОЙ БЛОКНОТ", out var foundNotepad) &&
+          ReferenceEquals(foundNotepad, launchEntries[1]),
+        "Голосовой запуск: вторая команда тоже находится, регистр не важен");
+    Check(!VoiceLauncher.TryFindMatch(launchEntries, "открой доту и включи музыку", out _) &&
+          !VoiceLauncher.TryFindMatch(launchEntries, "открой доту 2", out _) &&
+          !VoiceLauncher.TryFindMatch(launchEntries, "просто поболтаем", out _) &&
+          !VoiceLauncher.TryFindMatch(launchEntries, "   ", out _) &&
+          !VoiceLauncher.TryFindMatch(null, "открой доту", out _),
+        "Голосовой запуск: команда срабатывает только когда фраза прозвучала целиком, пустой реестр ничего не находит");
+    Check(VoiceLauncher.TryFindMatch(new[] { new VoiceLaunchEntry { Phrase = "открой доту2", Path = "x" } }, "открой доту 2", out _),
+        "Голосовой запуск: «доту2» и «доту 2» считаются одной фразой");
+    var firstWins = new List<VoiceLaunchEntry>
+    {
+        new() { Phrase = "открой доту", Path = "first" },
+        new() { Phrase = "Открой доту!", Path = "second" }
+    };
+    Check(VoiceLauncher.TryFindMatch(firstWins, "открой доту", out var firstMatch) && firstMatch.Path == "first",
+        "Голосовой запуск: при совпадении фраз берётся первая команда списка");
+
+    Check(VoiceLauncher.TryResolvePath("  \"C:\\Games\\Dota 2\\dota2.exe\"  ", out var resolvedLaunchPath, out _) &&
+          resolvedLaunchPath == @"C:\Games\Dota 2\dota2.exe",
+        "Голосовой запуск: путь в кавычках и с пробелами приводится к полному пути");
+    Check(!VoiceLauncher.TryResolvePath("dota2.exe", out _, out var relativeError) && relativeError.Contains("полный путь") &&
+          !VoiceLauncher.TryResolvePath("Dota 2\\dota2.exe", out _, out _) &&
+          !VoiceLauncher.TryResolvePath("   ", out _, out var emptyPathError) && emptyPathError.Contains("не указан"),
+        "Голосовой запуск: относительный и пустой путь отклоняются с понятной ошибкой");
+
+    var launchDir = Path.Combine(Path.GetTempPath(), "coretest_launch_" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(launchDir);
+    var launchFile = Path.Combine(launchDir, "test_program.exe");
+    File.WriteAllText(launchFile, "test");
+    var launchEntry = new VoiceLaunchEntry { Phrase = "открой тестовую программу", Path = launchFile };
+
+    string? openedPath = null;
+    var launchReply = await VoiceLauncher.ExecuteAsync(launchEntry, path =>
+    {
+        openedPath = path;
+        return Task.FromResult(new ComputerOutcome(ComputerOutcomeStatus.Done));
+    });
+    Check(openedPath == launchFile && launchReply.Contains("Открыла") && launchReply.Contains("test_program") && launchReply.Contains("милый"),
+        "Голосовой запуск: открывает ровно тот путь, что указан в команде, и отвечает в характере: " + launchReply);
+
+    var alreadyReply = await VoiceLauncher.ExecuteAsync(launchEntry, _ => Task.FromResult(new ComputerOutcome(ComputerOutcomeStatus.Already)));
+    var failedReply = await VoiceLauncher.ExecuteAsync(launchEntry, _ => Task.FromResult(new ComputerOutcome(ComputerOutcomeStatus.Failed, "нет прав")));
+    var thrownReply = await VoiceLauncher.ExecuteAsync(launchEntry, _ => throw new InvalidOperationException("сбой запуска"));
+    Check(alreadyReply.Contains("уже открыто") && failedReply.Contains("Не получилось") && failedReply.Contains("нет прав") &&
+          thrownReply.Contains("Не получилось") && thrownReply.Contains("сбой запуска"),
+        "Голосовой запуск: «уже открыто», ошибка запуска и исключение превращаются в понятные реплики");
+
+    var launchCalls = 0;
+    var missingLaunchReply = await VoiceLauncher.ExecuteAsync(
+        new VoiceLaunchEntry { Phrase = "открой пропажу", Path = Path.Combine(launchDir, "missing.exe") },
+        _ => { launchCalls++; return Task.FromResult(new ComputerOutcome(ComputerOutcomeStatus.Done)); });
+    var relativeLaunchReply = await VoiceLauncher.ExecuteAsync(
+        new VoiceLaunchEntry { Phrase = "открой пропажу", Path = "missing.exe" },
+        _ => { launchCalls++; return Task.FromResult(new ComputerOutcome(ComputerOutcomeStatus.Done)); });
+    Check(missingLaunchReply.Contains("Не нашла файл") && relativeLaunchReply.Contains("Не могу открыть") &&
+          relativeLaunchReply.Contains("Голосовой запуск") && launchCalls == 0,
+        "Голосовой запуск: отсутствующий или относительный путь не запускается и подсказывает проверить настройки");
+
+    using (var host = new SystemComputerHost(Path.Combine(launchDir, "notes.txt"), _ => { },
+               () => Task.FromResult(new ComputerOutcome(ComputerOutcomeStatus.Done))))
+    {
+        var missingOutcome = host.OpenPathAsync(Path.Combine(launchDir, "no_such_file.exe")).GetAwaiter().GetResult();
+        Check(missingOutcome.Status == ComputerOutcomeStatus.Failed && missingOutcome.Detail.Contains("не найден"),
+            "Голосовой запуск: хост не запускает несуществующий файл и возвращает понятную ошибку");
+    }
+
+    var launchSettings = new AppSettings();
+    launchSettings.VoiceLaunchEntries.Add(new VoiceLaunchEntry { Phrase = "  Открой   доту  ", Path = "  \"" + launchFile + "\"  " });
+    launchSettings.VoiceLaunchEntries.Add(new VoiceLaunchEntry { Phrase = " ", Path = "" });
+    launchSettings.VoiceLaunchEntries.Add(null!);
+    Check(SettingsValues.Equal(launchSettings, launchSettings.Clone()),
+        "Голосовой запуск: клон настроек с командами совпадает с оригиналом");
+    launchSettings.VoiceLaunchEntries[0].Phrase = "  Открой   доту  ";
+    var launchDraft = new SettingsDraft(launchSettings);
+    launchDraft.Normalize();
+    Check(launchDraft.Values.VoiceLaunchEntries.Count == 1 &&
+          launchDraft.Values.VoiceLaunchEntries[0].Phrase == "Открой доту" &&
+          launchDraft.Values.VoiceLaunchEntries[0].Path == launchFile,
+        "Голосовой запуск: черновик чистит фразу и путь, выбрасывает пустые строки");
+
+    var launchJson = JsonSerializer.Serialize(launchDraft.Values);
+    var launchBack = JsonSerializer.Deserialize<AppSettings>(launchJson)!;
+    Check(SettingsValues.Equal(launchDraft.Values, launchBack) && launchBack.VoiceLaunchEntries.Count == 1 &&
+          launchBack.VoiceLaunchEntries[0].Path == launchFile,
+        "Голосовой запуск: список команд сохраняется в JSON и читается обратно");
+
+    var launchClone = launchDraft.Values.Clone();
+    launchClone.VoiceLaunchEntries[0].Phrase = "другая фраза";
+    launchClone.VoiceLaunchEntries.Add(new VoiceLaunchEntry { Phrase = "ещё", Path = "x" });
+    Check(launchDraft.Values.VoiceLaunchEntries.Count == 1 && launchDraft.Values.VoiceLaunchEntries[0].Phrase == "Открой доту",
+        "Голосовой запуск: Clone и черновик не делят список команд с живыми настройками");
+
+    var copyFromTarget = new AppSettings();
+    copyFromTarget.CopyFrom(launchDraft.Values);
+    copyFromTarget.VoiceLaunchEntries[0].Phrase = "подмена";
+    Check(launchDraft.Values.VoiceLaunchEntries[0].Phrase == "Открой доту" && copyFromTarget.VoiceLaunchEntries.Count == 1,
+        "Голосовой запуск: CopyFrom переносит команды независимой копией");
+
+    Check(new SettingsDraft(launchDraft.Values).Validate(out _, out _),
+        "Голосовой запуск: корректная команда с существующим файлом проходит проверку");
+
+    var badLaunchPhrase = new SettingsDraft(launchDraft.Values);
+    badLaunchPhrase.Values.VoiceLaunchEntries.Add(new VoiceLaunchEntry { Phrase = "   ", Path = launchFile });
+    Check(!badLaunchPhrase.Validate(out var badPhraseError, out var badPhraseSection) &&
+          badPhraseSection == "launch" && badPhraseError.Contains("голосовая фраза"),
+        "Голосовой запуск: команда без фразы не применяется и открывает раздел «Голосовой запуск»");
+
+    var badLaunchFiller = new SettingsDraft(launchDraft.Values);
+    badLaunchFiller.Values.VoiceLaunchEntries.Add(new VoiceLaunchEntry { Phrase = "Фам, пожалуйста", Path = launchFile });
+    Check(!badLaunchFiller.Validate(out var badFillerError, out var badFillerSection) &&
+          badFillerSection == "launch" && badFillerError.Contains("только из обращения"),
+        "Голосовой запуск: фраза из одного обращения не принимается");
+
+    var badLaunchDup = new SettingsDraft(launchDraft.Values);
+    badLaunchDup.Values.VoiceLaunchEntries.Add(new VoiceLaunchEntry { Phrase = "Фам, открой доту, пожалуйста!", Path = launchFile });
+    Check(!badLaunchDup.Validate(out var badDupError, out var badDupSection) &&
+          badDupSection == "launch" && badDupError.Contains("дважды"),
+        "Голосовой запуск: одинаковые фразы в двух командах не применяются");
+
+    var badLaunchRelative = new SettingsDraft(launchDraft.Values);
+    badLaunchRelative.Values.VoiceLaunchEntries.Add(new VoiceLaunchEntry { Phrase = "открой доту снова", Path = "dota2.exe" });
+    Check(!badLaunchRelative.Validate(out var badRelativeError, out var badRelativeSection) &&
+          badRelativeSection == "launch" && badRelativeError.Contains("полный путь"),
+        "Голосовой запуск: относительный путь не применяется");
+
+    var badLaunchMissing = new SettingsDraft(launchDraft.Values);
+    badLaunchMissing.Values.VoiceLaunchEntries.Add(new VoiceLaunchEntry { Phrase = "открой пропажу", Path = Path.Combine(launchDir, "missing.exe") });
+    Check(!badLaunchMissing.Validate(out var badMissingError, out var badMissingSection) &&
+          badMissingSection == "launch" && badMissingError.Contains("не найден") && badMissingError.Contains("открой пропажу"),
+        "Голосовой запуск: путь к несуществующему файлу не применяется, ошибка называет фразу");
+
+    var badLaunchNoPath = new SettingsDraft(launchDraft.Values);
+    badLaunchNoPath.Values.VoiceLaunchEntries.Add(new VoiceLaunchEntry { Phrase = "открой пустоту", Path = "" });
+    Check(!badLaunchNoPath.Validate(out var badNoPathError, out var badNoPathSection) &&
+          badNoPathSection == "launch" && badNoPathError.Contains("не указан"),
+        "Голосовой запуск: команда без пути не применяется");
+
+    var launchLive = new AppSettings();
+    var launchDirtyDraft = new SettingsDraft(launchLive);
+    Check(!launchDirtyDraft.IsDirty, "Голосовой запуск: пустой список команд не делает черновик изменённым");
+    launchDirtyDraft.Values.VoiceLaunchEntries.Add(new VoiceLaunchEntry { Phrase = "открой доту", Path = launchFile });
+    Check(launchDirtyDraft.IsDirty && launchLive.VoiceLaunchEntries.Count == 0,
+        "Голосовой запуск: добавление команды в черновике помечает изменения, но не трогает живые настройки");
+    launchDirtyDraft.Discard();
+    Check(!launchDirtyDraft.IsDirty && launchDirtyDraft.Values.VoiceLaunchEntries.Count == 0,
+        "Голосовой запуск: «Сбросить» убирает несохранённые команды");
+    launchDirtyDraft.Values.VoiceLaunchEntries.Add(new VoiceLaunchEntry { Phrase = "открой доту", Path = launchFile });
+    var launchChanged = launchDirtyDraft.Values.Clone();
+    launchChanged.VoiceLaunchEntries[0].Path = launchFile + ".other";
+    Check(!SettingsValues.Equal(launchDirtyDraft.Values, launchChanged) &&
+          SettingsValues.Equal(launchDirtyDraft.Values, launchDirtyDraft.Values.Clone()),
+        "Голосовой запуск: изменение пути в команде учитывается сравнением настроек");
+
+    try { Directory.Delete(launchDir, true); } catch { }
+}
+
 // ---------- окно настроек: каталог разделов, поиск, черновик и проверка ввода ----------
 
 {
     var sectionIds = SettingsCatalog.Sections.Select(s => s.Id).ToList();
-    Check(sectionIds.Count == 9 && sectionIds.Distinct().Count() == 9 &&
-          sectionIds.SequenceEqual(new[] { "overview", "character", "appearance", "communication", "memory", "screen", "mic", "model", "system" }),
-        "Настройки: девять разделов в задуманном порядке");
+    Check(sectionIds.Count == 10 && sectionIds.Distinct().Count() == 10 &&
+          sectionIds.SequenceEqual(new[] { "overview", "character", "appearance", "communication", "memory", "screen", "mic", "launch", "model", "system" }),
+        "Настройки: десять разделов в задуманном порядке, включая «Голосовой запуск»");
 
     var grouped = SettingsCatalog.Groups.SelectMany(g => g.Sections.Select(s => (GroupId: g.Id, SectionId: s.Id))).ToList();
     Check(grouped.Count == SettingsCatalog.Sections.Count &&
@@ -2570,9 +2751,10 @@ if (Environment.GetEnvironmentVariable("COMPANION_LIVE_SEARCH") == "1")
         "Настройки: каждая группа сайдбара ссылается на существующий раздел и все разделы показаны в сайдбаре");
 
     Check(SettingsCatalog.Sections.All(s => SettingsCatalog.NumberOf(s.Id) >= 1) &&
-          SettingsCatalog.NumberOf("overview") == 1 && SettingsCatalog.NumberOf("system") == 9 &&
+          SettingsCatalog.NumberOf("overview") == 1 && SettingsCatalog.NumberOf("launch") == 8 &&
+          SettingsCatalog.NumberOf("model") == 9 && SettingsCatalog.NumberOf("system") == 10 &&
           SettingsCatalog.NumberOf("nope") == 0,
-        "Настройки: нумерация «РАЗДЕЛ 01…09» совпадает с порядком разделов");
+        "Настройки: нумерация «РАЗДЕЛ 01…10» совпадает с порядком разделов");
 
     var entryIds = SettingsCatalog.SearchEntries.Select(e => e.Id).ToList();
     Check(entryIds.Distinct().Count() == entryIds.Count &&
@@ -2581,8 +2763,14 @@ if (Environment.GetEnvironmentVariable("COMPANION_LIVE_SEARCH") == "1")
         "Настройки: у каждой строки поиска уникальный id, живой раздел и заполненные тексты");
 
     var micHits = SettingsCatalog.Search("микрофон").Select(e => e.Id).ToList();
-    Check(micHits.Contains("microphone") && micHits.Contains("mic-test") && !micHits.Contains("dance"),
+    Check(micHits.Contains("microphone") && micHits.Contains("mic-test") && !micHits.Contains("dance") && micHits.Count == 2,
         "Настройки: поиск «микрофон» находит устройство и проверку микрофона");
+
+    var launchHits = SettingsCatalog.Search("голосовой запуск").Select(e => e.Id).ToList();
+    Check(launchHits.Contains("voice-launch") && launchHits.Contains("voice-launch-add") &&
+          SettingsCatalog.FindSection("launch")?.Title == "Голосовой запуск" &&
+          SettingsCatalog.FindGroup("voice")?.Sections.Any(s => s.Id == "launch") == true,
+        "Настройки: поиск «голосовой запуск» ведёт в новый раздел группы «Голос»");
 
     var modelHits = SettingsCatalog.Search("  МОДЕЛЬ   ollama ").Select(e => e.Id).ToList();
     Check(modelHits.Contains("provider") && modelHits.Contains("model") && modelHits.Contains("ollama-url") && modelHits.Contains("ollama-path") &&

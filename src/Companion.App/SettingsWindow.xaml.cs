@@ -61,8 +61,12 @@ public partial class SettingsWindow : Window
     private readonly Dictionary<string, FrameworkElement> _panels = new();
     private readonly Dictionary<string, FrameworkElement> _anchors = new();
 
+    private const string DefaultVoiceLaunchHint =
+        "Например: фраза «открой доту», путь F:\\SteamLibrary\\steamapps\\common\\dota 2 beta\\game\\bin\\win64\\dota2.exe.";
+
     private List<MicOption> _micOptions = new();
     private string _currentSection = "overview";
+    private int _editingVoiceLaunchIndex = -1;
     private string? _highlightedSettingId;
     private FrameworkElement? _highlightedElement;
     private int _searchResultsCount;
@@ -155,6 +159,7 @@ public partial class SettingsWindow : Window
         _panels["memory"] = Panel_memory;
         _panels["screen"] = Panel_screen;
         _panels["mic"] = Panel_mic;
+        _panels["launch"] = Panel_launch;
         _panels["model"] = Panel_model;
         _panels["system"] = Panel_system;
     }
@@ -192,6 +197,9 @@ public partial class SettingsWindow : Window
         _anchors["mic-test"] = RowMicTest;
         _anchors["wake-word"] = RowWakeWord;
         _anchors["speech-model"] = RowSpeechModel;
+
+        _anchors["voice-launch"] = RowVoiceLaunch;
+        _anchors["voice-launch-add"] = RowVoiceLaunchAdd;
 
         _anchors["autostart"] = RowAutostart;
         _anchors["reset-position"] = RowResetPosition;
@@ -446,6 +454,10 @@ public partial class SettingsWindow : Window
             ReloadMicOptions(v.MicrophoneDevice ?? "");
             WakeWordToggle.IsChecked = v.WakeWord;
             SpeechModelBox.Text = v.SpeechModel ?? "";
+
+            // Голосовой запуск
+            ResetVoiceLaunchForm();
+            RefreshVoiceLaunchList();
 
             // Модель и сервер
             var cloud = string.Equals(v.Provider, "cloud", StringComparison.OrdinalIgnoreCase);
@@ -854,6 +866,316 @@ public partial class SettingsWindow : Window
         }
     }
 
+    // ---------- голосовой запуск ----------
+
+    private List<VoiceLaunchEntry> EnsureVoiceLaunchEntries()
+    {
+        _draft.Values.VoiceLaunchEntries ??= new List<VoiceLaunchEntry>();
+        _draft.Values.VoiceLaunchEntries.RemoveAll(e => e is null);
+        return _draft.Values.VoiceLaunchEntries;
+    }
+
+    private void ResetVoiceLaunchForm()
+    {
+        _editingVoiceLaunchIndex = -1;
+        if (VoiceLaunchPhraseBox is null) return;
+
+        var wasLoading = _loading;
+        _loading = true;
+        try
+        {
+            VoiceLaunchPhraseBox.Text = "";
+            VoiceLaunchPathBox.Text = "";
+            AddVoiceLaunchButton.Content = "Добавить команду";
+            CancelVoiceLaunchEditButton.Visibility = Visibility.Collapsed;
+            VoiceLaunchFormHint.Text = DefaultVoiceLaunchHint;
+        }
+        finally
+        {
+            _loading = wasLoading;
+        }
+    }
+
+    private void RefreshVoiceLaunchList()
+    {
+        if (VoiceLaunchListPanel is null) return;
+
+        EnsureVoiceLaunchEntries();
+        var entries = _draft.Values.VoiceLaunchEntries;
+        VoiceLaunchListPanel.Children.Clear();
+        VoiceLaunchEmptyText.Visibility = entries.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        VoiceLaunchCountText.Text = entries.Count == 0 ? "ПУСТО" : $"КОМАНД: {entries.Count}";
+
+        for (var i = 0; i < entries.Count; i++)
+        {
+            var index = i;
+            var entry = entries[index];
+            var phrase = VoiceLauncher.CleanPhrase(entry.Phrase);
+            var path = VoiceLauncher.CleanPath(entry.Path);
+
+            var texts = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0) };
+            texts.Children.Add(new TextBlock
+            {
+                Text = $"«{(phrase.Length > 0 ? phrase : "без фразы")}»",
+                FontSize = 13,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = (Brush)FindResource("AccentSoftBrush"),
+                TextTrimming = TextTrimming.CharacterEllipsis
+            });
+            texts.Children.Add(new TextBlock
+            {
+                Text = path.Length > 0 ? path : "путь не указан",
+                FontFamily = new FontFamily("Consolas"),
+                FontSize = 11.5,
+                Foreground = (Brush)FindResource("MutedBrush"),
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                Margin = new Thickness(0, 3, 0, 0),
+                ToolTip = path.Length > 0 ? path : null
+            });
+
+            var editButton = new Button
+            {
+                Style = (Style)FindResource("SmallButton"),
+                Content = "Изменить",
+                Tag = index,
+                ToolTip = "Заполнить форму этой командой"
+            };
+            editButton.Click += OnEditVoiceLaunchClick;
+
+            var deleteButton = new Button
+            {
+                Style = (Style)FindResource("SmallButton"),
+                Content = "Удалить",
+                Tag = index,
+                Foreground = (Brush)FindResource("AccentSoftBrush"),
+                Margin = new Thickness(6, 0, 0, 0)
+            };
+            deleteButton.Click += OnDeleteVoiceLaunchClick;
+
+            var actions = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            actions.Children.Add(editButton);
+            actions.Children.Add(deleteButton);
+
+            var grid = new Grid();
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            Grid.SetColumn(texts, 0);
+            Grid.SetColumn(actions, 1);
+            grid.Children.Add(texts);
+            grid.Children.Add(actions);
+
+            var editing = index == _editingVoiceLaunchIndex;
+            VoiceLaunchListPanel.Children.Add(new Border
+            {
+                Background = editing ? Frozen(0x26, 0xFF, 0x33, 0x55) : Frozen(0x14, 0xFF, 0x80, 0x95),
+                BorderBrush = editing ? (Brush)FindResource("AccentHoverBrush") : (Brush)FindResource("DividerBrush"),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(6),
+                Padding = new Thickness(10, 8, 10, 8),
+                Margin = new Thickness(0, 0, 0, 6),
+                Tag = index,
+                Child = grid
+            });
+        }
+    }
+
+    private void UpdateVoiceLaunchFormHint()
+    {
+        if (VoiceLaunchFormHint is null) return;
+        if (_editingVoiceLaunchIndex >= 0)
+        {
+            VoiceLaunchFormHint.Text = "Редактируешь команду из списка. Исправь фразу или путь и нажми «Сохранить».";
+            return;
+        }
+
+        var raw = VoiceLaunchPathBox.Text ?? "";
+        if (raw.Trim().Length == 0)
+        {
+            VoiceLaunchFormHint.Text = DefaultVoiceLaunchHint;
+            return;
+        }
+
+        if (!VoiceLauncher.TryResolvePath(raw, out var fullPath, out var error))
+        {
+            VoiceLaunchFormHint.Text = error;
+            return;
+        }
+
+        VoiceLaunchFormHint.Text = File.Exists(fullPath) || Directory.Exists(fullPath)
+            ? "Файл найден: " + fullPath
+            : "Файл пока не найден: " + fullPath;
+    }
+
+    private bool HasPendingVoiceLaunchForm() =>
+        _editingVoiceLaunchIndex >= 0 ||
+        (VoiceLaunchPhraseBox.Text ?? "").Trim().Length > 0 ||
+        (VoiceLaunchPathBox.Text ?? "").Trim().Length > 0;
+
+    private void OnVoiceLaunchFormChanged(object sender, TextChangedEventArgs e)
+    {
+        if (_loading) return;
+        UpdateVoiceLaunchFormHint();
+    }
+
+    private void OnVoiceLaunchFormKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter) return;
+        e.Handled = true;
+        TrySaveVoiceLaunchForm();
+    }
+
+    private void OnBrowseVoiceLaunchClick(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFileDialog
+        {
+            Title = "Файл или программа для голосового запуска",
+            Filter = "Программы и ярлыки (*.exe;*.lnk;*.bat;*.cmd)|*.exe;*.lnk;*.bat;*.cmd|Все файлы (*.*)|*.*",
+            CheckFileExists = true
+        };
+
+        try
+        {
+            if (VoiceLauncher.TryResolvePath(VoiceLaunchPathBox.Text, out var fullPath, out _))
+            {
+                var folder = Directory.Exists(fullPath) ? fullPath : Path.GetDirectoryName(fullPath);
+                if (!string.IsNullOrWhiteSpace(folder) && Directory.Exists(folder))
+                {
+                    dialog.InitialDirectory = folder;
+                    var fileName = Path.GetFileName(fullPath);
+                    if (!string.IsNullOrWhiteSpace(fileName)) dialog.FileName = fileName;
+                }
+            }
+        }
+        catch
+        {
+            // начальная папка необязательна
+        }
+
+        if (dialog.ShowDialog(this) == true)
+            VoiceLaunchPathBox.Text = dialog.FileName;
+    }
+
+    private void OnAddVoiceLaunchClick(object sender, RoutedEventArgs e) => TrySaveVoiceLaunchForm();
+
+    private bool TrySaveVoiceLaunchForm()
+    {
+        var phrase = VoiceLauncher.CleanPhrase(VoiceLaunchPhraseBox.Text);
+        var entries = EnsureVoiceLaunchEntries();
+
+        if (phrase.Length == 0)
+        {
+            ShowNotice("Напиши голосовую фразу - например, «открой доту».", NoticeKind.Warning);
+            VoiceLaunchPhraseBox.Focus();
+            return false;
+        }
+
+        if (VoiceLauncher.PhraseKey(phrase).Length == 0)
+        {
+            ShowNotice("Во фразе должны быть слова, кроме «фам» и «пожалуйста», - например, «открой доту».", NoticeKind.Warning);
+            VoiceLaunchPhraseBox.Focus();
+            return false;
+        }
+
+        if (!VoiceLauncher.TryResolvePath(VoiceLaunchPathBox.Text, out var fullPath, out var pathError))
+        {
+            ShowNotice("Путь не подходит: " + pathError, NoticeKind.Warning);
+            VoiceLaunchPathBox.Focus();
+            return false;
+        }
+
+        if (!File.Exists(fullPath) && !Directory.Exists(fullPath))
+        {
+            ShowNotice("Файл или программа не найдены: " + fullPath + ". Проверь путь.", NoticeKind.Warning);
+            VoiceLaunchPathBox.Focus();
+            return false;
+        }
+
+        var editing = _editingVoiceLaunchIndex >= 0 && _editingVoiceLaunchIndex < entries.Count;
+        var key = VoiceLauncher.PhraseKey(phrase);
+        for (var i = 0; i < entries.Count; i++)
+        {
+            if (editing && i == _editingVoiceLaunchIndex) continue;
+            if (VoiceLauncher.PhraseKey(entries[i].Phrase) == key)
+            {
+                ShowNotice($"Фраза «{phrase}» уже занята - придумай другую или измени существующую команду.", NoticeKind.Warning);
+                VoiceLaunchPhraseBox.Focus();
+                return false;
+            }
+        }
+
+        if (editing)
+        {
+            entries[_editingVoiceLaunchIndex].Phrase = phrase;
+            entries[_editingVoiceLaunchIndex].Path = fullPath;
+        }
+        else
+        {
+            entries.Add(new VoiceLaunchEntry { Phrase = phrase, Path = fullPath });
+        }
+
+        ResetVoiceLaunchForm();
+        RefreshVoiceLaunchList();
+        MarkEdited();
+        ShowNotice(editing
+            ? $"Команда изменена: «{phrase}». Не забудь нажать «Применить»."
+            : $"Команда добавлена: «{phrase}». Не забудь нажать «Применить».", NoticeKind.Info);
+        return true;
+    }
+
+    private void OnEditVoiceLaunchClick(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.Tag is not int index) return;
+        var entries = EnsureVoiceLaunchEntries();
+        if (index < 0 || index >= entries.Count) return;
+
+        _editingVoiceLaunchIndex = index;
+
+        var wasLoading = _loading;
+        _loading = true;
+        try
+        {
+            VoiceLaunchPhraseBox.Text = entries[index].Phrase ?? "";
+            VoiceLaunchPathBox.Text = entries[index].Path ?? "";
+            AddVoiceLaunchButton.Content = "Сохранить";
+            CancelVoiceLaunchEditButton.Visibility = Visibility.Visible;
+        }
+        finally
+        {
+            _loading = wasLoading;
+        }
+
+        RefreshVoiceLaunchList();
+        UpdateVoiceLaunchFormHint();
+        ContentScroll.ScrollToTop();
+        ShowNotice($"Меняешь команду «{VoiceLauncher.CleanPhrase(entries[index].Phrase)}». Исправь фразу или путь и нажми «Сохранить».", NoticeKind.Info);
+    }
+
+    private void OnCancelVoiceLaunchEditClick(object sender, RoutedEventArgs e)
+    {
+        ResetVoiceLaunchForm();
+        RefreshVoiceLaunchList();
+        ShowNotice("Изменение команды отменено.", NoticeKind.Info);
+    }
+
+    private void OnDeleteVoiceLaunchClick(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.Tag is not int index) return;
+        var entries = EnsureVoiceLaunchEntries();
+        if (index < 0 || index >= entries.Count) return;
+
+        var phrase = VoiceLauncher.CleanPhrase(entries[index].Phrase);
+        entries.RemoveAt(index);
+
+        if (_editingVoiceLaunchIndex == index)
+            ResetVoiceLaunchForm();
+        else if (_editingVoiceLaunchIndex > index)
+            _editingVoiceLaunchIndex--;
+
+        RefreshVoiceLaunchList();
+        MarkEdited();
+        ShowNotice($"Команда «{(phrase.Length > 0 ? phrase : "без фразы")}» убрана из списка. Не забудь нажать «Применить».", NoticeKind.Info);
+    }
+
     private void OnAutostartChanged(object sender, RoutedEventArgs e)
     {
         if (_loading) return;
@@ -952,6 +1274,15 @@ public partial class SettingsWindow : Window
     /// </summary>
     public bool ApplyChanges()
     {
+        if (HasPendingVoiceLaunchForm())
+        {
+            SelectSection("launch");
+            ShowNotice(_editingVoiceLaunchIndex >= 0
+                ? "Изменение команды ещё не сохранено в списке: нажми «Сохранить» или «Отмена», потом «Применить»."
+                : "Новая команда ещё не добавлена в список: нажми «Добавить команду» или очисти поля, потом «Применить».", NoticeKind.Warning);
+            return false;
+        }
+
         if (!_draft.IsDirty)
         {
             ShowNotice("Всё уже сохранено - менять нечего.", NoticeKind.Info);

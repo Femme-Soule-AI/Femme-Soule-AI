@@ -106,6 +106,28 @@ public sealed class SystemComputerHost : IComputerHost, IDisposable
         }
     });
 
+    /// <summary>
+    /// Открывает файл, ярлык или программу по полному пути из голосового запуска.
+    /// Путь приходит только из реестра команд в настройках, которые добавил сам пользователь.
+    /// </summary>
+    public Task<ComputerOutcome> OpenPathAsync(string fullPath) => Task.Run(() =>
+    {
+        try
+        {
+            if (!File.Exists(fullPath) && !Directory.Exists(fullPath))
+                return new ComputerOutcome(ComputerOutcomeStatus.Failed, "файл не найден");
+
+            StartShell(fullPath);
+            Log($"голосовой запуск: {fullPath}");
+            return new ComputerOutcome(ComputerOutcomeStatus.Done);
+        }
+        catch (Exception ex)
+        {
+            Log($"голосовой запуск «{fullPath}» не удался: {ex.Message}");
+            return new ComputerOutcome(ComputerOutcomeStatus.Failed, "не получилось запустить");
+        }
+    });
+
     public Task<ComputerOutcome> OpenRandomYoutubeVideoAsync(string topic) => Task.Run(async () =>
     {
         try

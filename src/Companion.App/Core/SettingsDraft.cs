@@ -1,3 +1,5 @@
+using System.IO;
+
 namespace Companion.Core;
 
 /// <summary>Раздел окна настроек: id, группа, заголовок и подпись под заголовком.</summary>
@@ -46,6 +48,10 @@ public static class SettingsCatalog
         "mic", "voice", "Слух и микрофон",
         "Как Фам слышит своё имя и твой голос.");
 
+    public static readonly SettingsSectionInfo VoiceLaunch = new(
+        "launch", "voice", "Голосовой запуск",
+        "Фразы, по которым Фам открывает твои файлы и программы.");
+
     public static readonly SettingsSectionInfo Model = new(
         "model", "system", "Модель и сервер",
         "Локальная Ollama или облачный OpenAI-совместимый API - Фам подстроится.");
@@ -57,14 +63,14 @@ public static class SettingsCatalog
     /// <summary>Порядок разделов в окне и нумерация «РАЗДЕЛ 01…».</summary>
     public static readonly IReadOnlyList<SettingsSectionInfo> Sections = new[]
     {
-        Overview, Character, Appearance, Communication, Memory, Screen, Microphone, Model, System
+        Overview, Character, Appearance, Communication, Memory, Screen, Microphone, VoiceLaunch, Model, System
     };
 
     public static readonly IReadOnlyList<SettingsGroupInfo> Groups = new[]
     {
         new SettingsGroupInfo("fam", "ФАМ", new[] { Overview, Character, Appearance }),
         new SettingsGroupInfo("behavior", "ПОВЕДЕНИЕ", new[] { Communication, Memory, Screen }),
-        new SettingsGroupInfo("voice", "ГОЛОС", new[] { Microphone }),
+        new SettingsGroupInfo("voice", "ГОЛОС", new[] { Microphone, VoiceLaunch }),
         new SettingsGroupInfo("system", "СИСТЕМА", new[] { Model, System })
     };
 
@@ -126,6 +132,11 @@ public static class SettingsCatalog
             "Фоновое прослушивание имени", "слушать фам wake word слово активация голос"),
         new SettingsSearchEntry("speech-model", "mic", "Модель Whisper",
             "Файл распознавания речи", "whisper модель речь распознавание speech bin"),
+
+        new SettingsSearchEntry("voice-launch", "launch", "Голосовой запуск",
+            "Фразы и пути к файлам и программам", "голосовой запуск открыть файл программу фраза путь реестр команд игра exe ярлык документ"),
+        new SettingsSearchEntry("voice-launch-add", "launch", "Добавить команду",
+            "Новая фраза и путь к файлу", "добавить команду фраза путь файл программа обзор голосовой запуск"),
 
         new SettingsSearchEntry("autostart", "system", "Запускать с Windows",
             "Автозагрузка при входе в систему", "автозапуск windows автозагрузка старт"),
@@ -229,6 +240,30 @@ public sealed class SettingsDraft
         Values.MaxTokens = Math.Clamp(Values.MaxTokens, 64, 4096);
         Values.SpriteScale = Math.Round(Math.Clamp(Values.SpriteScale, 0.3, 2.0), 2);
         // SystemPrompt не обрезаем: авторские отступы и переносы важны, проверяем только пустоту.
+
+        // голосовой запуск: чистим пробелы и кавычки, пустые строки выбрасываем
+        var entries = Values.VoiceLaunchEntries;
+        if (entries is null)
+        {
+            Values.VoiceLaunchEntries = new List<VoiceLaunchEntry>();
+        }
+        else
+        {
+            for (var i = entries.Count - 1; i >= 0; i--)
+            {
+                var entry = entries[i];
+                if (entry is null)
+                {
+                    entries.RemoveAt(i);
+                    continue;
+                }
+
+                entry.Phrase = VoiceLauncher.CleanPhrase(entry.Phrase);
+                entry.Path = VoiceLauncher.CleanPath(entry.Path);
+                if (entry.Phrase.Length == 0 && entry.Path.Length == 0)
+                    entries.RemoveAt(i);
+            }
+        }
     }
 
     /// <summary>
@@ -282,6 +317,54 @@ public sealed class SettingsDraft
             return false;
         }
 
+        // голосовой запуск: у каждой команды должна быть фраза, уникальная и с понятным путём
+        var entries = Values.VoiceLaunchEntries ?? new List<VoiceLaunchEntry>();
+        for (var i = 0; i < entries.Count; i++)
+        {
+            var entry = entries[i];
+            if (entry is null) continue;
+
+            var phrase = VoiceLauncher.CleanPhrase(entry.Phrase);
+            if (phrase.Length == 0)
+            {
+                error = $"Голосовой запуск: у команды №{i + 1} не указана голосовая фраза. Впиши, что сказать, например «открой доту», или удали строку.";
+                sectionId = "launch";
+                return false;
+            }
+
+            var key = VoiceLauncher.PhraseKey(phrase);
+            if (key.Length == 0)
+            {
+                error = $"Голосовой запуск: фраза «{phrase}» состоит только из обращения - добавь действие, например «открой доту».";
+                sectionId = "launch";
+                return false;
+            }
+
+            for (var j = 0; j < i; j++)
+            {
+                if (entries[j] is not null && VoiceLauncher.PhraseKey(entries[j].Phrase) == key)
+                {
+                    error = $"Голосовой запуск: фраза «{phrase}» указана дважды - оставь один вариант.";
+                    sectionId = "launch";
+                    return false;
+                }
+            }
+
+            if (!VoiceLauncher.TryResolvePath(entry.Path, out var fullPath, out var pathError))
+            {
+                error = $"Голосовой запуск: для фразы «{phrase}» {pathError}";
+                sectionId = "launch";
+                return false;
+            }
+
+            if (!File.Exists(fullPath) && !Directory.Exists(fullPath))
+            {
+                error = $"Голосовой запуск: для фразы «{phrase}» файл не найден - {fullPath}. Проверь путь или удали строку.";
+                sectionId = "launch";
+                return false;
+            }
+        }
+
         return true;
     }
 
@@ -317,5 +400,25 @@ public static class SettingsValues
         a.MoodEnabled == b.MoodEnabled &&
         a.ContextEnabled == b.ContextEnabled &&
         a.WebSearch == b.WebSearch &&
-        a.MemoryDbPath == b.MemoryDbPath;
+        a.MemoryDbPath == b.MemoryDbPath &&
+        VoiceLaunchEqual(a.VoiceLaunchEntries, b.VoiceLaunchEntries);
+
+    private static bool VoiceLaunchEqual(List<VoiceLaunchEntry>? a, List<VoiceLaunchEntry>? b)
+    {
+        var left = a ?? new List<VoiceLaunchEntry>();
+        var right = b ?? new List<VoiceLaunchEntry>();
+        if (left.Count != right.Count) return false;
+
+        for (var i = 0; i < left.Count; i++)
+        {
+            var x = left[i];
+            var y = right[i];
+            if (ReferenceEquals(x, y)) continue;
+            if (x is null || y is null) return false;
+            if (!string.Equals(x.Phrase, y.Phrase, StringComparison.Ordinal)) return false;
+            if (!string.Equals(x.Path, y.Path, StringComparison.Ordinal)) return false;
+        }
+
+        return true;
+    }
 }

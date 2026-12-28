@@ -210,6 +210,12 @@ public sealed class AppSettings
     /// <summary>Путь к SQLite-файлу памяти. Пусто - data/memory.db рядом с приложением.</summary>
     public string MemoryDbPath { get; set; } = "";
 
+    /// <summary>
+    /// Голосовой запуск файлов и программ: пары «фраза → путь». Когда Фам слышит или читает
+    /// фразу целиком, она открывает указанный файл. Пустой список - ничего не запускается.
+    /// </summary>
+    public List<VoiceLaunchEntry> VoiceLaunchEntries { get; set; } = new();
+
     [JsonIgnore]
     public static string FilePath => Path.Combine(AppContext.BaseDirectory, "settings.json");
 
@@ -308,6 +314,12 @@ public sealed class AppSettings
         ContextEnabled = other.ContextEnabled;
         WebSearch = other.WebSearch;
         MemoryDbPath = other.MemoryDbPath;
+        VoiceLaunchEntries = other.VoiceLaunchEntries is null
+            ? new List<VoiceLaunchEntry>()
+            : other.VoiceLaunchEntries
+                .Where(e => e is not null)
+                .Select(e => new VoiceLaunchEntry { Phrase = e.Phrase ?? "", Path = e.Path ?? "" })
+                .ToList();
     }
 
     public void Save()

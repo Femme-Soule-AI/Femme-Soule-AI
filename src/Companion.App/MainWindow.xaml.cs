@@ -1758,6 +1758,13 @@ public partial class MainWindow : Window
                 localHandled = true;
                 WakeLog($"локальный ответ (шашки): {reply}");
             }
+            // голосовой запуск: фразы и пути из настроек (раздел «Голосовой запуск») - раньше встроенных команд
+            else if (VoiceLauncher.TryFindMatch(_settings.VoiceLaunchEntries, userText, out var voiceLaunch))
+            {
+                reply = await VoiceLauncher.ExecuteAsync(voiceLaunch, _computer.OpenPathAsync);
+                localHandled = true;
+                WakeLog($"голосовой запуск «{voiceLaunch.Phrase}»: {reply}");
+            }
             // команды компьютеру: «сделай громче», «открой блокнот», «поставь таймер…» - без модели
             else if (ComputerCommands.TryParse(userText, DateTime.Now, out var computerCommand))
             {

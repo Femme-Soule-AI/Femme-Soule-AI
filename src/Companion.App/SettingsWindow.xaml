@@ -1010,6 +1010,7 @@
                     <Button Style="{StaticResource SmallButton}" Content="Характер и речь" Click="OnQuickNavClick" Tag="character" Margin="0,0,8,6"/>
                     <Button Style="{StaticResource SmallButton}" Content="Модель и сервер" Click="OnQuickNavClick" Tag="model" Margin="0,0,8,6"/>
                     <Button Style="{StaticResource SmallButton}" Content="Слух и микрофон" Click="OnQuickNavClick" Tag="mic" Margin="0,0,8,6"/>
+                    <Button Style="{StaticResource SmallButton}" Content="Голосовой запуск" Click="OnQuickNavClick" Tag="launch" Margin="0,0,8,6"/>
                     <Button Style="{StaticResource SmallButton}" Content="Память и контекст" Click="OnQuickNavClick" Tag="memory" Margin="0,0,8,6"/>
                     <Button Style="{StaticResource SmallButton}" Content="Внешность" Click="OnQuickNavClick" Tag="appearance" Margin="0,0,8,6"/>
                   </WrapPanel>
@@ -1583,9 +1584,105 @@
               </Border>
             </StackPanel>
 
+            <!-- ================= ГОЛОСОВОЙ ЗАПУСК ================= -->
+            <StackPanel x:Name="Panel_launch" Visibility="Collapsed">
+              <TextBlock Style="{StaticResource KickerText}" Text="РАЗДЕЛ 08 // ГОЛОС"/>
+              <TextBlock Style="{StaticResource SectionTitle}" Text="Голосовой запуск"/>
+              <TextBlock Style="{StaticResource SectionSubtitle}" Text="Фразы, по которым Фам открывает твои файлы и программы."/>
+
+              <Border Style="{StaticResource CardStyle}">
+                <StackPanel>
+                  <TextBlock Style="{StaticResource CardTitle}" Text="Добавить команду"/>
+                  <TextBlock Style="{StaticResource CardSubtitle}" Margin="0,3,0,0" Text="Голосовая фраза - то, что ты скажешь или напишешь Фам. Путь - полный путь к программе, ярлыку или документу на этом компьютере."/>
+                  <Border Height="1" Background="{StaticResource DividerBrush}" Margin="0,11,0,4"/>
+
+                  <Border x:Name="RowVoiceLaunchAdd" Background="Transparent" CornerRadius="4" Padding="8,4" Margin="-8,0">
+                    <StackPanel>
+                      <TextBlock Style="{StaticResource StatLabel}" Text="ГОЛОСОВАЯ ФРАЗА"/>
+                      <TextBox x:Name="VoiceLaunchPhraseBox"
+                               Style="{StaticResource FamTextBox}"
+                               Margin="0,6,0,0"
+                               TextChanged="OnVoiceLaunchFormChanged"
+                               KeyDown="OnVoiceLaunchFormKeyDown"/>
+
+                      <TextBlock Style="{StaticResource StatLabel}" Text="ПУТЬ К ФАЙЛУ ИЛИ ПРОГРАММЕ" Margin="0,12,0,0"/>
+                      <Grid Margin="0,6,0,0">
+                        <Grid.ColumnDefinitions>
+                          <ColumnDefinition Width="*"/>
+                          <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBox x:Name="VoiceLaunchPathBox"
+                                 Grid.Column="0"
+                                 Style="{StaticResource FamTextBox}"
+                                 TextChanged="OnVoiceLaunchFormChanged"
+                                 KeyDown="OnVoiceLaunchFormKeyDown"/>
+                        <Button x:Name="BrowseVoiceLaunchButton"
+                                Grid.Column="1"
+                                Style="{StaticResource GhostButton}"
+                                Content="Обзор…"
+                                Click="OnBrowseVoiceLaunchClick"
+                                Margin="7,0,0,0"/>
+                      </Grid>
+
+                      <TextBlock x:Name="VoiceLaunchFormHint"
+                                 Style="{StaticResource RowHint}"
+                                 Margin="0,8,0,0"/>
+
+                      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,10,0,2">
+                        <Button x:Name="CancelVoiceLaunchEditButton"
+                                Style="{StaticResource GhostButton}"
+                                Content="Отмена"
+                                Click="OnCancelVoiceLaunchEditClick"
+                                Visibility="Collapsed"
+                                Margin="0,0,8,0"/>
+                        <Button x:Name="AddVoiceLaunchButton"
+                                Style="{StaticResource AccentButton}"
+                                Content="Добавить команду"
+                                Click="OnAddVoiceLaunchClick"/>
+                      </StackPanel>
+                    </StackPanel>
+                  </Border>
+                </StackPanel>
+              </Border>
+
+              <Border Style="{StaticResource CardStyle}">
+                <StackPanel>
+                  <Grid>
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="*"/>
+                      <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0" Style="{StaticResource CardTitle}" Text="Реестр команд" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="VoiceLaunchCountText"
+                               Grid.Column="1"
+                               FontFamily="Consolas"
+                               FontSize="10.5"
+                               FontWeight="Bold"
+                               Foreground="{StaticResource AccentSoftBrush}"
+                               VerticalAlignment="Center"
+                               Margin="12,0,0,0"/>
+                  </Grid>
+                  <TextBlock Style="{StaticResource CardSubtitle}" Margin="0,3,0,0" Text="Когда Фам слышит или читает фразу из списка целиком, она открывает привязанный к ней файл или программу. Например: «открой доту» - и запускается dota2.exe. Обращение «фам» и слово «пожалуйста» на совпадение не влияют."/>
+                  <Border Height="1" Background="{StaticResource DividerBrush}" Margin="0,11,0,4"/>
+
+                  <Border x:Name="RowVoiceLaunch" Background="Transparent" CornerRadius="4" Padding="8,6" Margin="-8,0">
+                    <StackPanel>
+                      <StackPanel x:Name="VoiceLaunchListPanel"/>
+                      <TextBlock x:Name="VoiceLaunchEmptyText"
+                                 Style="{StaticResource RowHint}"
+                                 Margin="0,4,0,4"
+                                 Text="Пока пусто. Добавь первую команду выше - например, фразу «открой доту» и путь к dota2.exe."/>
+                    </StackPanel>
+                  </Border>
+                </StackPanel>
+              </Border>
+
+              <TextBlock Style="{StaticResource RowHint}" Margin="2,0,0,0" Text="Команды хранятся в settings.json рядом с приложением. Фам открывает только то, что ты сам добавил в этот список, и только когда фраза прозвучала целиком."/>
+            </StackPanel>
+
             <!-- ================= МОДЕЛЬ И СЕРВЕР ================= -->
             <StackPanel x:Name="Panel_model" Visibility="Collapsed">
-              <TextBlock Style="{StaticResource KickerText}" Text="РАЗДЕЛ 08 // СИСТЕМА"/>
+              <TextBlock Style="{StaticResource KickerText}" Text="РАЗДЕЛ 09 // СИСТЕМА"/>
               <TextBlock Style="{StaticResource SectionTitle}" Text="Модель и сервер"/>
               <TextBlock Style="{StaticResource SectionSubtitle}" Text="Локальная Ollama или облачный OpenAI-совместимый API - Фам подстроится."/>
 
@@ -1726,7 +1823,7 @@
 
             <!-- ================= ЗАПУСК И СИСТЕМА ================= -->
             <StackPanel x:Name="Panel_system" Visibility="Collapsed">
-              <TextBlock Style="{StaticResource KickerText}" Text="РАЗДЕЛ 09 // СИСТЕМА"/>
+              <TextBlock Style="{StaticResource KickerText}" Text="РАЗДЕЛ 10 // СИСТЕМА"/>
               <TextBlock Style="{StaticResource SectionTitle}" Text="Запуск и система"/>
               <TextBlock Style="{StaticResource SectionSubtitle}" Text="Автозапуск, окно Фам и служебная информация."/>
 
