@@ -447,7 +447,7 @@ public partial class SettingsWindow : Window
 
             // Экран и интернет
             ScreenVisionToggle.IsChecked = v.ScreenVision;
-            VisionModelBox.Text = v.VisionModel ?? "";
+            ReloadVisionModelChoices(v.VisionModel ?? "");
             WebSearchToggle.IsChecked = v.WebSearch;
 
             // Слух и микрофон
@@ -465,7 +465,7 @@ public partial class SettingsWindow : Window
             ProviderCloud.IsChecked = cloud;
             BaseUrlBox.Text = v.BaseUrl ?? "";
             ApiKeyBox.Password = v.ApiKey ?? "";
-            ModelBox.Text = v.Model ?? "";
+            ReloadChatModelChoices(v.Model ?? "");
             OllamaUrlBox.Text = v.OllamaUrl ?? "";
             OllamaPathBox.Text = v.OllamaPath ?? "";
 
@@ -542,14 +542,96 @@ public partial class SettingsWindow : Window
         ApiKeyHint.Text = cloud
             ? "Ключ доступа к облачному API. Хранится в settings.json рядом с приложением."
             : "Для локальной Ollama обычно не нужен. Хранится в settings.json рядом с приложением.";
+        ModelRowHint.Text = cloud
+            ? "Выбери облачную модель из списка: под списком - что она умеет. Железо не нужно, нужны интернет и API-ключ."
+            : "Выбери локальную модель из списка: под списком - сколько ей нужно видеопамяти, ОЗУ и диска и для чего она лучше.";
     }
 
     private void UpdateScreenVisionUi()
     {
         var on = ScreenVisionToggle.IsChecked == true;
         VisionModelHint.Text = on
-            ? "Модель Ollama для разбора скриншотов, например qwen3-vl:8b-instruct. Должна быть скачана через ollama pull."
-            : "Взгляд на экран выключен - модель не используется. Можно подготовить имя заранее.";
+            ? "Выбери модель Ollama для разбора скриншотов: в списке - сколько нужно железа и для чего она лучше."
+            : "Взгляд на экран выключен - модель не используется. Можно выбрать заранее.";
+    }
+
+    // ---------- выбор модели из списка (железо и назначение) ----------
+
+    private void ReloadChatModelChoices(string current)
+    {
+        var wasLoading = _loading;
+        _loading = true;
+        try
+        {
+            var choices = ModelCatalog.ChatChoices(current, _draft.Values.Provider);
+            ModelCombo.ItemsSource = choices;
+            var wanted = (current ?? "").Trim();
+            ModelCombo.SelectedItem = choices.FirstOrDefault(o => string.Equals(o.Id, wanted, StringComparison.OrdinalIgnoreCase)) ?? choices[0];
+        }
+        finally
+        {
+            _loading = wasLoading;
+        }
+
+        UpdateChatModelInfo();
+    }
+
+    private void ReloadVisionModelChoices(string current)
+    {
+        var wasLoading = _loading;
+        _loading = true;
+        try
+        {
+            var choices = ModelCatalog.VisionChoices(current);
+            VisionModelCombo.ItemsSource = choices;
+            var wanted = (current ?? "").Trim();
+            VisionModelCombo.SelectedItem = choices.FirstOrDefault(o => string.Equals(o.Id, wanted, StringComparison.OrdinalIgnoreCase)) ?? choices[0];
+        }
+        finally
+        {
+            _loading = wasLoading;
+        }
+
+        UpdateVisionModelInfo();
+    }
+
+    private void UpdateChatModelInfo()
+    {
+        if (ModelCombo.SelectedItem is not ModelOption option) return;
+        ModelInfoHardware.Text = option.Hardware;
+        ModelInfoDescription.Text = option.Description;
+        ModelInfoHint.Text = option.Hint;
+    }
+
+    private void UpdateVisionModelInfo()
+    {
+        if (VisionModelCombo.SelectedItem is not ModelOption option) return;
+        VisionModelInfoHardware.Text = option.Hardware;
+        VisionModelInfoDescription.Text = option.Description;
+        VisionModelInfoHint.Text = option.Hint;
+    }
+
+    private void OnModelSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loading) return;
+        if (sender is not ComboBox combo || combo.SelectedItem is not ModelOption option) return;
+
+        if (ReferenceEquals(combo, ModelCombo))
+        {
+            _draft.Values.Model = option.IsPlaceholder ? "" : option.Id;
+            UpdateChatModelInfo();
+        }
+        else if (ReferenceEquals(combo, VisionModelCombo))
+        {
+            _draft.Values.VisionModel = option.IsPlaceholder ? "" : option.Id;
+            UpdateVisionModelInfo();
+        }
+        else
+        {
+            return;
+        }
+
+        MarkEdited();
     }
 
     private void UpdateScalePreview()
@@ -711,8 +793,6 @@ public partial class SettingsWindow : Window
         switch ((sender as FrameworkElement)?.Name)
         {
             case nameof(BaseUrlBox): _draft.Values.BaseUrl = BaseUrlBox.Text; break;
-            case nameof(ModelBox): _draft.Values.Model = ModelBox.Text; break;
-            case nameof(VisionModelBox): _draft.Values.VisionModel = VisionModelBox.Text; break;
             case nameof(OllamaUrlBox): _draft.Values.OllamaUrl = OllamaUrlBox.Text; break;
             case nameof(OllamaPathBox): _draft.Values.OllamaPath = OllamaPathBox.Text; break;
             case nameof(SpeechModelBox): _draft.Values.SpeechModel = SpeechModelBox.Text; break;
@@ -740,6 +820,7 @@ public partial class SettingsWindow : Window
 
         _draft.Values.Provider = ReferenceEquals(button, ProviderCloud) ? "cloud" : "local";
         UpdateProviderUi();
+        ReloadChatModelChoices(_draft.Values.Model ?? "");
         MarkEdited();
     }
 

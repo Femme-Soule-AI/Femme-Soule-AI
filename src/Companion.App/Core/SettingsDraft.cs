@@ -90,7 +90,7 @@ public static class SettingsCatalog
         new SettingsSearchEntry("api-key", "model", "API-ключ",
             "Ключ доступа к облачному провайдеру", "ключ api key токен авторизация облако пароль"),
         new SettingsSearchEntry("model", "model", "Модель для разговора",
-            "Имя языковой модели", "модель model llm qwen chat разговор ollama"),
+            "Имя языковой модели", "модель model llm qwen chat разговор ollama выбор список требования железо видеопамять описание назначение"),
         new SettingsSearchEntry("ollama-url", "model", "Адрес Ollama",
             "Локальный сервер для зрячей модели", "ollama адрес url локально сервер зрение модель"),
         new SettingsSearchEntry("ollama-path", "model", "Путь к ollama.exe",
@@ -120,7 +120,7 @@ public static class SettingsCatalog
         new SettingsSearchEntry("screen-vision", "screen", "Видеть экран",
             "Скриншоты по просьбе для подсказки", "экран скриншот зрение смотреть screen vision подсказка"),
         new SettingsSearchEntry("vision-model", "screen", "Зрячая модель",
-            "Модель Ollama для разбора скриншотов", "зрячая модель vision скриншот qwen3-vl ollama"),
+            "Модель Ollama для разбора скриншотов", "зрячая модель vision скриншот qwen3-vl ollama выбор список требования железо видеопамять описание назначение"),
         new SettingsSearchEntry("web-search", "screen", "Искать в интернете",
             "DuckDuckGo и Википедия для фактов", "интернет поиск web duckduckgo википедия факты новости"),
 

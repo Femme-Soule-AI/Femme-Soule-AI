@@ -2791,6 +2791,99 @@ if (Environment.GetEnvironmentVariable("COMPANION_LIVE_SEARCH") == "1")
               .All(w => SettingsCatalog.Search(w).Count > 0),
         "Настройки: каждое слово из названий и описаний находится поиском (подсветка и переход не промахнутся)");
 
+    // каталог моделей: выбор из списка, железо и назначение
+    var chatCatalog = ModelCatalog.LocalChat;
+    var visionCatalog = ModelCatalog.LocalVision;
+    var cloudCatalog = ModelCatalog.CloudChat;
+
+    static bool HasDash(string? text) => text is not null && (text.Contains('—') || text.Contains('–'));
+
+    Check(chatCatalog.Count >= 8 && visionCatalog.Count >= 8 && cloudCatalog.Count >= 4 &&
+          chatCatalog.All(m => m.Purpose == ModelPurpose.Chat && !m.IsCloud && !m.IsCustom && !m.IsPlaceholder) &&
+          visionCatalog.All(m => m.Purpose == ModelPurpose.Vision && !m.IsCloud && !m.IsCustom && !m.IsPlaceholder) &&
+          cloudCatalog.All(m => m.Purpose == ModelPurpose.Cloud && m.IsCloud && !m.IsCustom && !m.IsPlaceholder),
+        $"Каталог моделей: списки разговора ({chatCatalog.Count}), зрения ({visionCatalog.Count}) и облака ({cloudCatalog.Count}) заполнены и размечены");
+
+    Check(chatCatalog.Concat(visionCatalog).All(m =>
+              m.Id.Length > 0 && m.Title.Length > 0 && m.Description.Length >= 20 &&
+              m.VramGb > 0 && m.RamGb > 0 && m.DiskGb > 0 &&
+              m.Hardware.Contains("Видеокарта от") && m.Hardware.Contains("ОЗУ от") && m.Hardware.Contains("на диске") &&
+              m.Hardware.Contains("ГБ") && m.HardwareShort.Contains("видеопамяти") && m.HardwareShort.Contains("ОЗУ") &&
+              m.Hint.Contains("ollama pull " + m.Id)),
+        "Каталог моделей: у каждой локальной модели указаны видеопамять, ОЗУ, диск, назначение и команда ollama pull");
+
+    Check(cloudCatalog.All(m =>
+              m.Description.Length >= 20 && m.VramGb == 0 && m.RamGb == 0 &&
+              m.Hardware.Contains("Облако") && m.Hardware.Contains("без нагрузки на ПК") &&
+              m.HardwareShort.Contains("Облако") && m.Hint.Contains("API-ключ") && !m.Hint.Contains("ollama pull")),
+        "Каталог моделей: облачные модели помечены как облако - без нагрузки на ПК и с подсказкой про API-ключ");
+
+    Check(chatCatalog.Select(m => m.Id).Distinct(StringComparer.OrdinalIgnoreCase).Count() == chatCatalog.Count &&
+          visionCatalog.Select(m => m.Id).Distinct(StringComparer.OrdinalIgnoreCase).Count() == visionCatalog.Count &&
+          cloudCatalog.Select(m => m.Id).Distinct(StringComparer.OrdinalIgnoreCase).Count() == cloudCatalog.Count,
+        "Каталог моделей: внутри каждого списка имена моделей не повторяются");
+
+    Check(chatCatalog.Concat(visionCatalog).Concat(cloudCatalog)
+              .All(m => !HasDash(m.Title) && !HasDash(m.Description) && !HasDash(m.Hardware) && !HasDash(m.HardwareShort) && !HasDash(m.Hint)),
+        "Каталог моделей: все подписи без длинных тире (только короткое тире)");
+
+    var freshModelSettings = new AppSettings();
+    Check(ModelCatalog.FindChat(freshModelSettings.Model, freshModelSettings.Provider) is not null &&
+          ModelCatalog.FindVision(freshModelSettings.VisionModel) is not null,
+        $"Каталог моделей: модели по умолчанию из настроек есть в списках ({freshModelSettings.Model}, {freshModelSettings.VisionModel})");
+
+    Check(ModelCatalog.FindChat(" QWEN2.5:3B-INSTRUCT ", "local")?.Id == "qwen2.5:3b-instruct" &&
+          ModelCatalog.FindVision(" QWEN3-VL:8B-INSTRUCT ")?.Id == "qwen3-vl:8b-instruct" &&
+          ModelCatalog.FindChat("qwen2.5:3b-instruct", "cloud") is null &&
+          ModelCatalog.FindChat("", "local") is null && ModelCatalog.FindVision("") is null,
+        "Каталог моделей: модель из settings.json узнаётся без учёта регистра и пробелов");
+
+    Check(ModelCatalog.ChatFor("cloud").SequenceEqual(cloudCatalog) &&
+          ModelCatalog.ChatFor("local").SequenceEqual(chatCatalog) &&
+          ModelCatalog.ChatFor("").SequenceEqual(chatCatalog),
+        "Каталог моделей: локальный и облачный списки переключаются вместе с провайдером");
+
+    Check(chatCatalog[0].Id == "qwen2.5:3b-instruct" && chatCatalog[0].Description.StartsWith("Рекомендуется Фам") &&
+          visionCatalog[0].Id == "qwen3-vl:8b-instruct" && visionCatalog[0].Description.StartsWith("Рекомендуется Фам"),
+        "Каталог моделей: рекомендуемые модели Фам стоят первыми в обоих списках");
+
+    var localChoices = ModelCatalog.ChatChoices("qwen2.5:3b-instruct", "local");
+    var visionChoices = ModelCatalog.VisionChoices("qwen3-vl:8b-instruct");
+    Check(localChoices.SequenceEqual(chatCatalog) && localChoices.All(m => !m.IsCustom && !m.IsPlaceholder) &&
+          visionChoices.SequenceEqual(visionCatalog) && visionChoices.All(m => !m.IsCustom && !m.IsPlaceholder),
+        "Каталог моделей: известное значение выбирается в списке без пункта «Своя модель»");
+
+    var customChatChoices = ModelCatalog.ChatChoices("my-custom-llm:13b", "local");
+    var customVisionChoices = ModelCatalog.VisionChoices("my-custom-vl:9b");
+    Check(customChatChoices.Count == chatCatalog.Count + 1 &&
+          customChatChoices[0].IsCustom && customChatChoices[0].Id == "my-custom-llm:13b" &&
+          customChatChoices[0].Title == "Своя модель" && customChatChoices[0].HardwareShort.Contains("my-custom-llm:13b") &&
+          customChatChoices[0].Description.Contains("нет среди локальных") && customChatChoices[0].Hint.Contains("ollama pull my-custom-llm:13b") &&
+          customVisionChoices.Count == visionCatalog.Count + 1 &&
+          customVisionChoices[0].IsCustom && customVisionChoices[0].Id == "my-custom-vl:9b" &&
+          customVisionChoices[0].Description.Contains("нет среди зрячих") &&
+          customVisionChoices.Skip(1).SequenceEqual(visionCatalog),
+        "Каталог моделей: своя модель из старых настроек остаётся первой строкой «Своя модель» с понятной подсказкой");
+
+    var customCloudChoices = ModelCatalog.ChatChoices("qwen2.5:3b-instruct", "cloud");
+    Check(customCloudChoices.Count == cloudCatalog.Count + 1 &&
+          customCloudChoices[0].IsCustom && customCloudChoices[0].IsCloud &&
+          customCloudChoices[0].Hardware.Contains("Облако") && customCloudChoices[0].HardwareShort.Contains("qwen2.5:3b-instruct") &&
+          customCloudChoices[0].Description.Contains("нет среди облачных") && customCloudChoices[0].Hint.Contains("провайдера") &&
+          customCloudChoices.Skip(1).SequenceEqual(cloudCatalog) &&
+          ModelCatalog.ChatChoices("deepseek-chat", "cloud").All(m => !m.IsCustom) &&
+          ModelCatalog.ChatChoices("deepseek-chat", "cloud").Any(m => m.Id == "deepseek-chat"),
+        "Каталог моделей: после переключения на облако локальная модель помечается «Своя модель», облачные доступны для выбора");
+
+    var emptyChatChoices = ModelCatalog.ChatChoices("", "local");
+    var emptyVisionChoices = ModelCatalog.VisionChoices("");
+    Check(emptyChatChoices.Count == chatCatalog.Count + 1 && emptyChatChoices[0].IsPlaceholder && emptyChatChoices[0].Id == "" &&
+          emptyChatChoices[0].Title == "Модель не выбрана" && emptyChatChoices[0].Description.Contains("Выбери модель") &&
+          emptyChatChoices.Skip(1).SequenceEqual(chatCatalog) &&
+          emptyVisionChoices.Count == visionCatalog.Count + 1 && emptyVisionChoices[0].IsPlaceholder &&
+          emptyVisionChoices.Skip(1).SequenceEqual(visionCatalog),
+        "Каталог моделей: при пустом значении список начинается с подсказки «Модель не выбрана»");
+
     // черновик: правки не трогают живой объект до применения
     var live = new AppSettings { WindowLeft = 111, WindowTop = 222 };
     var draft = new SettingsDraft(live);

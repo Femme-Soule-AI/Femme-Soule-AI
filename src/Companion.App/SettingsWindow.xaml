@@ -461,6 +461,7 @@
       <Setter Property="Foreground" Value="#FFF2F2F7"/>
       <Setter Property="Background" Value="Transparent"/>
       <Setter Property="Padding" Value="10,7"/>
+      <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="ComboBoxItem">
@@ -557,6 +558,142 @@
                 </Border>
               </Popup>
             </Grid>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <!-- модель: выбранный вариант в закрытом списке (компактно) -->
+    <DataTemplate x:Key="ModelSelectedTemplate">
+      <StackPanel>
+        <TextBlock Text="{Binding Title}"
+                   FontSize="12.5"
+                   FontWeight="SemiBold"
+                   Foreground="{StaticResource TextBrush}"
+                   TextTrimming="CharacterEllipsis"/>
+        <TextBlock Text="{Binding HardwareShort}"
+                   FontFamily="Consolas"
+                   FontSize="9.5"
+                   Foreground="{StaticResource AccentSoftBrush}"
+                   TextTrimming="CharacterEllipsis"
+                   Margin="0,2,0,0"/>
+      </StackPanel>
+    </DataTemplate>
+
+    <!-- модель: вариант в раскрытом списке - имя, железо и для чего она лучше -->
+    <DataTemplate x:Key="ModelOptionItemTemplate">
+      <StackPanel>
+        <StackPanel Orientation="Horizontal">
+          <TextBlock Text="{Binding Title}"
+                     FontSize="12.5"
+                     FontWeight="SemiBold"
+                     Foreground="{StaticResource TextBrush}"/>
+          <TextBlock Text="{Binding Id}"
+                     FontFamily="Consolas"
+                     FontSize="10"
+                     Foreground="{StaticResource AccentSoftBrush}"
+                     VerticalAlignment="Center"
+                     Margin="8,1,0,0"/>
+        </StackPanel>
+        <TextBlock Text="{Binding Hardware}"
+                   FontFamily="Consolas"
+                   FontSize="9.5"
+                   FontWeight="Bold"
+                   Foreground="{StaticResource AccentSoftBrush}"
+                   TextWrapping="Wrap"
+                   Margin="0,3,0,0"/>
+        <TextBlock Text="{Binding Description}"
+                   FontSize="11"
+                   Foreground="{StaticResource MutedBrush}"
+                   TextWrapping="Wrap"
+                   LineHeight="15"
+                   Margin="0,2,0,0"/>
+      </StackPanel>
+    </DataTemplate>
+
+    <!-- выпадающий список моделей: шире обычного, с двухстрочным выбранным вариантом -->
+    <Style x:Key="FamModelComboBox" TargetType="ComboBox">
+      <Setter Property="Foreground" Value="#FFF2F2F7"/>
+      <Setter Property="Background" Value="{StaticResource InputBrush}"/>
+      <Setter Property="BorderBrush" Value="{StaticResource InputBorderBrush}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="Height" Value="44"/>
+      <Setter Property="FontFamily" Value="Segoe UI"/>
+      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="MaxDropDownHeight" Value="380"/>
+      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+      <Setter Property="ItemContainerStyle" Value="{StaticResource FamComboItem}"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ComboBox">
+            <Grid>
+              <ToggleButton x:Name="ToggleButton"
+                            Focusable="False"
+                            ClickMode="Press"
+                            IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">
+                <ToggleButton.Template>
+                  <ControlTemplate TargetType="ToggleButton">
+                    <Border x:Name="Bd"
+                            Background="{StaticResource InputBrush}"
+                            BorderBrush="{StaticResource InputBorderBrush}"
+                            BorderThickness="1"
+                            CornerRadius="4"
+                            SnapsToDevicePixels="True">
+                      <Path HorizontalAlignment="Right"
+                            VerticalAlignment="Center"
+                            Margin="0,0,11,0"
+                            Data="M 0 0 L 5 5 L 10 0"
+                            Stroke="{StaticResource AccentSoftBrush}"
+                            StrokeThickness="1.6"
+                            StrokeStartLineCap="Round"
+                            StrokeEndLineCap="Round"
+                            StrokeLineJoin="Round"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                      <Trigger Property="IsMouseOver" Value="True">
+                        <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource AccentSoftBrush}"/>
+                      </Trigger>
+                      <Trigger Property="IsChecked" Value="True">
+                        <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource AccentHoverBrush}"/>
+                      </Trigger>
+                    </ControlTemplate.Triggers>
+                  </ControlTemplate>
+                </ToggleButton.Template>
+              </ToggleButton>
+              <ContentPresenter x:Name="ContentSite"
+                                IsHitTestVisible="False"
+                                Content="{TemplateBinding SelectionBoxItem}"
+                                ContentTemplate="{StaticResource ModelSelectedTemplate}"
+                                Margin="10,0,28,0"
+                                VerticalAlignment="Center"
+                                HorizontalAlignment="Stretch"/>
+              <Popup x:Name="PART_Popup"
+                     Placement="Bottom"
+                     VerticalOffset="2"
+                     IsOpen="{TemplateBinding IsDropDownOpen}"
+                     AllowsTransparency="True"
+                     Focusable="False"
+                     PopupAnimation="Fade">
+                <Border Width="{TemplateBinding ActualWidth}"
+                        MaxHeight="{TemplateBinding MaxDropDownHeight}"
+                        Background="#FF1C1016"
+                        BorderBrush="{StaticResource AccentHoverBrush}"
+                        BorderThickness="1"
+                        CornerRadius="4"
+                        SnapsToDevicePixels="True">
+                  <ScrollViewer Margin="0,2"
+                                VerticalScrollBarVisibility="Auto"
+                                HorizontalScrollBarVisibility="Disabled">
+                    <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Contained"/>
+                  </ScrollViewer>
+                </Border>
+              </Popup>
+            </Grid>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Opacity" Value="0.55"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
           </ControlTemplate>
         </Setter.Value>
       </Setter>
@@ -1434,22 +1571,47 @@
                   </Border>
 
                   <Border x:Name="RowVisionModel" Background="Transparent" CornerRadius="4" Padding="8,8" Margin="-8,0">
-                    <Grid>
-                      <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="Auto"/>
-                      </Grid.ColumnDefinitions>
-                      <StackPanel Grid.Column="0" Margin="0,0,18,0" VerticalAlignment="Center">
-                        <TextBlock Style="{StaticResource RowTitle}" Text="Зрячая модель"/>
-                        <TextBlock x:Name="VisionModelHint" Style="{StaticResource RowHint}" Text="Модель Ollama для разбора скриншотов, например qwen3-vl:8b-instruct. Должна быть скачана через ollama pull."/>
-                      </StackPanel>
-                      <TextBox x:Name="VisionModelBox"
-                               Grid.Column="1"
-                               Style="{StaticResource FamTextBox}"
-                               Width="300"
-                               VerticalAlignment="Center"
-                               TextChanged="OnTextSettingChanged"/>
-                    </Grid>
+                    <StackPanel>
+                      <Grid>
+                        <Grid.ColumnDefinitions>
+                          <ColumnDefinition Width="*"/>
+                          <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" Margin="0,0,18,0" VerticalAlignment="Center">
+                          <TextBlock Style="{StaticResource RowTitle}" Text="Зрячая модель"/>
+                          <TextBlock x:Name="VisionModelHint" Style="{StaticResource RowHint}" Text="Выбери модель Ollama для разбора скриншотов: в списке - сколько нужно железа и для чего она лучше."/>
+                        </StackPanel>
+                        <ComboBox x:Name="VisionModelCombo"
+                                  Grid.Column="1"
+                                  Style="{StaticResource FamModelComboBox}"
+                                  Width="400"
+                                  ItemTemplate="{StaticResource ModelOptionItemTemplate}"
+                                  SelectionChanged="OnModelSelectionChanged"
+                                  VerticalAlignment="Center"/>
+                      </Grid>
+                      <Border Background="#14FF8095" CornerRadius="5" Padding="10,8" Margin="0,8,0,0">
+                        <StackPanel>
+                          <TextBlock x:Name="VisionModelInfoHardware"
+                                     FontFamily="Consolas"
+                                     FontSize="10"
+                                     FontWeight="Bold"
+                                     Foreground="{StaticResource AccentSoftBrush}"
+                                     TextWrapping="Wrap"/>
+                          <TextBlock x:Name="VisionModelInfoDescription"
+                                     FontSize="11.5"
+                                     Foreground="{StaticResource TextSecondaryBrush}"
+                                     TextWrapping="Wrap"
+                                     LineHeight="16.5"
+                                     Margin="0,3,0,0"/>
+                          <TextBlock x:Name="VisionModelInfoHint"
+                                     FontFamily="Consolas"
+                                     FontSize="9.5"
+                                     Foreground="{StaticResource FaintBrush}"
+                                     TextWrapping="Wrap"
+                                     Margin="0,4,0,0"/>
+                        </StackPanel>
+                      </Border>
+                    </StackPanel>
                   </Border>
                 </StackPanel>
               </Border>
@@ -1750,22 +1912,47 @@
                   </Border>
 
                   <Border x:Name="RowModel" Background="Transparent" CornerRadius="4" Padding="8,8" Margin="-8,0">
-                    <Grid>
-                      <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="Auto"/>
-                      </Grid.ColumnDefinitions>
-                      <StackPanel Grid.Column="0" Margin="0,0,18,0" VerticalAlignment="Center">
-                        <TextBlock Style="{StaticResource RowTitle}" Text="Модель для разговора"/>
-                        <TextBlock Style="{StaticResource RowHint}" Text="Имя модели в Ollama или у провайдера. Например: qwen2.5:3b-instruct."/>
-                      </StackPanel>
-                      <TextBox x:Name="ModelBox"
-                               Grid.Column="1"
-                               Style="{StaticResource FamTextBox}"
-                               Width="340"
-                               VerticalAlignment="Center"
-                               TextChanged="OnTextSettingChanged"/>
-                    </Grid>
+                    <StackPanel>
+                      <Grid>
+                        <Grid.ColumnDefinitions>
+                          <ColumnDefinition Width="*"/>
+                          <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" Margin="0,0,18,0" VerticalAlignment="Center">
+                          <TextBlock Style="{StaticResource RowTitle}" Text="Модель для разговора"/>
+                          <TextBlock x:Name="ModelRowHint" Style="{StaticResource RowHint}" Text="Выбери локальную модель из списка: под списком - сколько ей нужно видеопамяти, ОЗУ и диска и для чего она лучше."/>
+                        </StackPanel>
+                        <ComboBox x:Name="ModelCombo"
+                                  Grid.Column="1"
+                                  Style="{StaticResource FamModelComboBox}"
+                                  Width="400"
+                                  ItemTemplate="{StaticResource ModelOptionItemTemplate}"
+                                  SelectionChanged="OnModelSelectionChanged"
+                                  VerticalAlignment="Center"/>
+                      </Grid>
+                      <Border Background="#14FF8095" CornerRadius="5" Padding="10,8" Margin="0,8,0,0">
+                        <StackPanel>
+                          <TextBlock x:Name="ModelInfoHardware"
+                                     FontFamily="Consolas"
+                                     FontSize="10"
+                                     FontWeight="Bold"
+                                     Foreground="{StaticResource AccentSoftBrush}"
+                                     TextWrapping="Wrap"/>
+                          <TextBlock x:Name="ModelInfoDescription"
+                                     FontSize="11.5"
+                                     Foreground="{StaticResource TextSecondaryBrush}"
+                                     TextWrapping="Wrap"
+                                     LineHeight="16.5"
+                                     Margin="0,3,0,0"/>
+                          <TextBlock x:Name="ModelInfoHint"
+                                     FontFamily="Consolas"
+                                     FontSize="9.5"
+                                     Foreground="{StaticResource FaintBrush}"
+                                     TextWrapping="Wrap"
+                                     Margin="0,4,0,0"/>
+                        </StackPanel>
+                      </Border>
+                    </StackPanel>
                   </Border>
                 </StackPanel>
               </Border>
