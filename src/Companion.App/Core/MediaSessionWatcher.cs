@@ -1,5 +1,7 @@
 using System.IO;
+#if !NETFRAMEWORK
 using Windows.Media.Control;
+#endif
 
 namespace Companion.Core;
 
@@ -42,6 +44,33 @@ public sealed class MediaInfo
     public string TrackKey => Title + "\u001f" + Artist + "\u001f" + Album + "\u001f" + App;
 }
 
+#if NETFRAMEWORK
+/// <summary>
+/// В Windows 8 / 8.1 системного медиа-центра (GSMTC, Windows 10 1809+) ещё нет:
+/// класс-заглушка, чтобы остальное приложение работало без музыки.
+/// </summary>
+public sealed class MediaSessionWatcher : IDisposable
+{
+    public event Action<MediaInfo?>? TrackChanged;
+
+    public MediaInfo? Current => null;
+
+    public string? Error => "Медиа-центр Windows 10 в этой системе недоступен.";
+
+    public MediaSessionWatcher()
+    {
+        _ = TrackChanged;
+    }
+
+    public void Refresh()
+    {
+    }
+
+    public void Dispose()
+    {
+    }
+}
+#else
 /// <summary>
 /// Читает сведения о текущем треке через Global System Media Transport Controls
 /// (Windows 10 1809+): название, исполнителя, альбом, приложение-источник и
@@ -213,3 +242,4 @@ public sealed class MediaSessionWatcher : IDisposable
         _timer.Dispose();
     }
 }
+#endif

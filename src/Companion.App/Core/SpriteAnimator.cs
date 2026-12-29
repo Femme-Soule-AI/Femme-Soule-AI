@@ -131,8 +131,10 @@ public sealed class SpriteAnimator
             ? manifest.Canvas
             : new CanvasSize();
 
-        foreach (var (name, def) in manifest.Animations)
+        foreach (var pair in manifest.Animations)
         {
+            var name = pair.Key;
+            var def = pair.Value;
             var frames = new List<Frame>();
 
             foreach (var relative in def.Frames)

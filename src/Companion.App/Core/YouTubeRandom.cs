@@ -187,7 +187,7 @@ public static class YouTubeRandom
     {
         var ids = ParseVideoIds(html);
         if (ids.Count == 0) return null;
-        return ids[(random ?? Random.Shared).Next(ids.Count)];
+        return ids[(random ?? Compat.SharedRandom).Next(ids.Count)];
     }
 
     /// <summary>Id только тех роликов выдачи, чей заголовок - обзор алкоголя.</summary>
@@ -202,7 +202,7 @@ public static class YouTubeRandom
     {
         var ids = ParseReviewVideoIds(html);
         if (ids.Count == 0) return null;
-        return ids[(random ?? Random.Shared).Next(ids.Count)];
+        return ids[(random ?? Compat.SharedRandom).Next(ids.Count)];
     }
 
     /// <summary>
@@ -211,7 +211,7 @@ public static class YouTubeRandom
     /// </summary>
     public static async Task<Pick> PickAlcoholVideoAsync(Random? random = null, CancellationToken ct = default)
     {
-        var rng = random ?? Random.Shared;
+        var rng = random ?? Compat.SharedRandom;
         var query = AlcoholQueries[rng.Next(AlcoholQueries.Count)];
 
         try

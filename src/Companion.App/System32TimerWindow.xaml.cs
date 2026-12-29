@@ -94,7 +94,7 @@ public partial class System32TimerWindow : Window
 
         for (var i = list.Count - 1; i > 0; i--)
         {
-            var j = Random.Shared.Next(i + 1);
+            var j = Compat.SharedRandom.Next(i + 1);
             (list[i], list[j]) = (list[j], list[i]);
         }
 

@@ -23,7 +23,7 @@ public static class AudioLevels
         Math.Max(minSpeech, noiseFloor * SpeechOverNoise);
 
     /// <summary>Первый шаг калибровки: минимум из стартовых кусков, зажатый в разумные пределы.</summary>
-    public static float CalibrateFloor(float minRms) => Math.Clamp(minRms, MinNoiseFloor, MaxCalibratedFloor);
+    public static float CalibrateFloor(float minRms) => Compat.Clamp(minRms, MinNoiseFloor, MaxCalibratedFloor);
 
     /// <summary>
     /// Шумовой пол: вниз опускаемся быстро (стало тише), вверх - только пока сигнал тихий,
@@ -68,7 +68,7 @@ public static class AudioLevels
 
         var result = new float[samples.Length];
         for (var i = 0; i < samples.Length; i++)
-            result[i] = Math.Clamp(samples[i] * gain, -0.98f, 0.98f);
+            result[i] = Compat.Clamp(samples[i] * gain, -0.98f, 0.98f);
 
         return result;
     }

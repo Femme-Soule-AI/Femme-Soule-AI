@@ -496,7 +496,7 @@ public static class ComputerCommands
         {
             command = new ComputerCommand(ComputerCommandKind.SetVolume)
             {
-                Number = Math.Clamp(percent, 0, 100)
+                Number = Compat.Clamp(percent, 0, 100)
             };
             return true;
         }
@@ -621,8 +621,8 @@ public static class ComputerCommands
     /// <summary>Выполнить разобранную команду и вернуть короткий ответ Фам в её стиле.</summary>
     public static async Task<string> ExecuteAsync(ComputerCommand command, IComputerHost host, DateTime now)
     {
-        ArgumentNullException.ThrowIfNull(command);
-        ArgumentNullException.ThrowIfNull(host);
+        if (command is null) throw new ArgumentNullException(nameof(command));
+        if (host is null) throw new ArgumentNullException(nameof(host));
 
         try
         {

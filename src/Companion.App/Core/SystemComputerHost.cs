@@ -4,7 +4,9 @@ using System.Runtime.InteropServices;
 using System.Text;
 using Microsoft.Win32;
 using NAudio.CoreAudioApi;
+#if !NETFRAMEWORK
 using Windows.Media.Control;
+#endif
 
 namespace Companion.Core;
 
@@ -278,7 +280,7 @@ public sealed class SystemComputerHost : IComputerHost, IDisposable
             var volume = device.AudioEndpointVolume;
 
             var current = volume.MasterVolumeLevelScalar;
-            var target = Math.Clamp(current + deltaPercent / 100f, 0f, 1f);
+            var target = Compat.Clamp(current + deltaPercent / 100f, 0f, 1f);
             var muted = volume.Mute;
 
             if (Math.Abs(target - current) < 0.0005f)
@@ -312,7 +314,7 @@ public sealed class SystemComputerHost : IComputerHost, IDisposable
             var device = enumerator.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia);
             var volume = device.AudioEndpointVolume;
 
-            percent = Math.Clamp(percent, 0, 100);
+            percent = Compat.Clamp(percent, 0, 100);
             var target = percent / 100f;
             var current = volume.MasterVolumeLevelScalar;
             var muted = volume.Mute;
@@ -353,10 +355,15 @@ public sealed class SystemComputerHost : IComputerHost, IDisposable
     });
 
     private static string Percent(float scalar) =>
-        ((int)Math.Round(Math.Clamp(scalar, 0f, 1f) * 100)).ToString();
+        ((int)Math.Round(Compat.Clamp(scalar, 0f, 1f) * 100)).ToString();
 
     // ---------- медиа-центр Windows ----------
 
+#if NETFRAMEWORK
+    public Task<ComputerOutcome> MediaAsync(MediaControl control) =>
+        Task.FromResult(new ComputerOutcome(ComputerOutcomeStatus.Failed, "медиа-центр доступен только в Windows 10 и новее"));
+
+#else
     public Task<ComputerOutcome> MediaAsync(MediaControl control) => Task.Run(async () =>
     {
         try
@@ -424,6 +431,7 @@ public sealed class SystemComputerHost : IComputerHost, IDisposable
             return false;
         }
     }
+#endif
 
     // ---------- рабочий стол и скриншот ----------
 
@@ -500,7 +508,7 @@ public sealed class SystemComputerHost : IComputerHost, IDisposable
 
                 if (lines.Count == 0) return new ComputerOutcome(ComputerOutcomeStatus.Nothing);
 
-                var recent = lines.TakeLast(6).Select(line => line.TrimEnd('.', '!', '?', ';'));
+                var recent = lines.Skip(Math.Max(0, lines.Count - 6)).Select(line => line.TrimEnd('.', '!', '?', ';'));
                 return new ComputerOutcome(ComputerOutcomeStatus.Done, string.Join("; ", recent) + ".");
             }
         }

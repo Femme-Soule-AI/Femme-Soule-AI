@@ -65,9 +65,9 @@ public sealed class BarkService : IDisposable
             var map = JsonSerializer.Deserialize<Dictionary<string, string[]>>(File.ReadAllText(path));
             if (map is null) return;
 
-            foreach (var (key, value) in map)
+            foreach (var pair in map)
             {
-                if (value.Length > 0) _map[key] = value;
+                if (pair.Value.Length > 0) _map[pair.Key] = pair.Value;
             }
         }
         catch (Exception ex)
@@ -88,7 +88,7 @@ public sealed class BarkService : IDisposable
             var extension = Path.GetExtension(file).ToLowerInvariant();
             if (!Extensions.Contains(extension)) continue;
 
-            var relative = Path.GetRelativePath(_directory, file).Replace('\\', '/');
+            var relative = Compat.GetRelativePath(_directory, file).Replace('\\', '/');
             var withoutExtension = Path.GetFileNameWithoutExtension(relative);
 
             var separator = withoutExtension.IndexOfAny(new[] { '_', '-', ' ', '.' });
@@ -105,11 +105,11 @@ public sealed class BarkService : IDisposable
             list.Add(relative);
         }
 
-        foreach (var (name, files) in found)
+        foreach (var pair in found)
         {
             // явная карта главнее: её не перетираем
-            if (_map.ContainsKey(name)) continue;
-            _map[name] = files.ToArray();
+            if (_map.ContainsKey(pair.Key)) continue;
+            _map[pair.Key] = pair.Value.ToArray();
         }
     }
 
@@ -121,7 +121,7 @@ public sealed class BarkService : IDisposable
     {
         if (!_map.TryGetValue(eventName, out var files) || files.Length == 0) return null;
 
-        var file = files[Random.Shared.Next(files.Length)];
+        var file = files[Compat.SharedRandom.Next(files.Length)];
 
         // подряд одну и ту же фразу не повторяем - слышно как заедание
         if (files.Length > 1 && file == _lastFile)
@@ -138,7 +138,7 @@ public sealed class BarkService : IDisposable
 
             _stream = Open(path);
 
-            _output = new WaveOutEvent { Volume = Math.Clamp(Volume, 0f, 1f) };
+            _output = new WaveOutEvent { Volume = Compat.Clamp(Volume, 0f, 1f) };
             _output.Init(_stream);
             _output.Play();
 
@@ -156,9 +156,20 @@ public sealed class BarkService : IDisposable
         Path.GetExtension(path).ToLowerInvariant() switch
         {
             ".ogg" => new VorbisWaveReader(path),
-            ".mp3" => new Mp3FileReader(path),
+            ".mp3" => OpenMp3(path),
             _ => new WaveFileReader(path)
         };
+
+    private static WaveStream OpenMp3(string path)
+    {
+#if NETFRAMEWORK
+        // В NAudio 2.2.1 класс Mp3FileReader есть только в мета-сборке NAudio (net472+),
+        // а для net462 собираем его сами из Mp3FileReaderBase (NAudio.Core) и ACM-декодера (NAudio.WinMM).
+        return new AcmMp3FileReader(path);
+#else
+        return new Mp3FileReader(path);
+#endif
+    }
 
     public void Stop()
     {
@@ -181,3 +192,14 @@ public sealed class BarkService : IDisposable
 
     public void Dispose() => Stop();
 }
+
+#if NETFRAMEWORK
+/// <summary>MP3-ридер для net462: база из NAudio.Core плюс ACM-декодер из NAudio.WinMM.</summary>
+internal sealed class AcmMp3FileReader : Mp3FileReaderBase
+{
+    public AcmMp3FileReader(string mp3FileName)
+        : base(mp3FileName, format => new AcmMp3FrameDecompressor(format))
+    {
+    }
+}
+#endif

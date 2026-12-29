@@ -292,7 +292,7 @@ public sealed class MoodState
         if (Boredom >= 0.65 || Mood >= 0.45) factor *= 0.72;
         if (Energy <= 0.3) factor *= 1.35;
         if (Mood <= -0.3) factor *= 1.25;
-        return Math.Clamp(factor, 0.55, 1.8);
+        return Compat.Clamp(factor, 0.55, 1.8);
     }
 
     public string ShortState() =>
@@ -354,6 +354,6 @@ public sealed class MoodState
         _ => -0.05
     };
 
-    private static double Clamp(double value, double min, double max) => Math.Clamp(value, min, max);
-    private static double Clamp01(double value) => Math.Clamp(value, 0, 1);
+    private static double Clamp(double value, double min, double max) => Compat.Clamp(value, min, max);
+    private static double Clamp01(double value) => Compat.Clamp(value, 0, 1);
 }

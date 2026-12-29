@@ -270,7 +270,7 @@ public sealed class CheckersRobot
         if (layout.Cells.Length != CheckersRules.Squares * 2 || layout.Width <= 0 || layout.Height <= 0) return false;
         for (var i = 0; i < layout.Cells.Length; i++)
         {
-            if (!double.IsFinite(layout.Cells[i])) return false;
+            if (!Compat.IsFinite(layout.Cells[i])) return false;
         }
 
         return true;
@@ -346,8 +346,8 @@ public sealed class CheckersRobot
             if (!CheckersInput.WindowExists(browser)) throw new BrowserClosedException();
 
             var (fx, fy) = CalibrationPoints[i];
-            var targetX = Math.Clamp(rect.Left + (int)Math.Round(rect.Width * fx), rect.Left + 2, rect.Right - 3);
-            var targetY = Math.Clamp(rect.Top + (int)Math.Round(rect.Height * fy), rect.Top + 2, rect.Bottom - 3);
+            var targetX = Compat.Clamp(rect.Left + (int)Math.Round(rect.Width * fx), rect.Left + 2, rect.Right - 3);
+            var targetY = Compat.Clamp(rect.Top + (int)Math.Round(rect.Height * fy), rect.Top + 2, rect.Bottom - 3);
 
             var seqBefore = _server.GetLastMouse().Seq;
 
@@ -533,7 +533,7 @@ public sealed class CheckersRobot
         var dx = targetX - startX;
         var dy = targetY - startY;
         var distance = Math.Sqrt(dx * dx + dy * dy);
-        var steps = (int)Math.Clamp(Math.Ceiling(distance / 45.0), 4, 16);
+        var steps = (int)Compat.Clamp(Math.Ceiling(distance / 45.0), 4, 16);
 
         for (var i = 1; i <= steps; i++)
         {

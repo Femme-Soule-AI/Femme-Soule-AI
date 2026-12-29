@@ -74,11 +74,11 @@ public sealed record CheckersCalibrationMap(double OffsetX, double ScaleX, doubl
         return residual <= MaxResidualPx ? map : null;
     }
 
-    private static bool IsPlausibleScale(double scale) => double.IsFinite(scale) && scale is >= 0.2 and <= 10.0;
+    private static bool IsPlausibleScale(double scale) => Compat.IsFinite(scale) && scale is >= 0.2 and <= 10.0;
 
     private static bool IsFinite(CheckersCalibrationSample sample) =>
-        double.IsFinite(sample.ScreenX) && double.IsFinite(sample.ScreenY) &&
-        double.IsFinite(sample.CssX) && double.IsFinite(sample.CssY);
+        Compat.IsFinite(sample.ScreenX) && Compat.IsFinite(sample.ScreenY) &&
+        Compat.IsFinite(sample.CssX) && Compat.IsFinite(sample.CssY);
 
     private static bool TryFitAxis(
         IReadOnlyList<CheckersCalibrationSample> samples,
@@ -113,6 +113,6 @@ public sealed record CheckersCalibrationMap(double OffsetX, double ScaleX, doubl
 
         scale = sxy / sxx;
         offset = meanY - scale * meanX;
-        return double.IsFinite(scale) && double.IsFinite(offset);
+        return Compat.IsFinite(scale) && Compat.IsFinite(offset);
     }
 }

@@ -47,7 +47,7 @@ public static class VoiceLauncher
         if (string.IsNullOrWhiteSpace(text)) return "";
 
         var lowered = text.Replace('ё', 'е').Replace('Ё', 'Е').ToLowerInvariant();
-        var words = NonWord.Replace(lowered, " ").Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var words = NonWord.Replace(lowered, " ").Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
         var result = new List<string>(words.Length);
 
         for (var i = 0; i < words.Length; i++)
@@ -139,8 +139,8 @@ public static class VoiceLauncher
     /// <summary>Открывает файл из команды и возвращает реплику Фам для облачка.</summary>
     public static async Task<string> ExecuteAsync(VoiceLaunchEntry entry, Func<string, Task<ComputerOutcome>> openPath)
     {
-        ArgumentNullException.ThrowIfNull(entry);
-        ArgumentNullException.ThrowIfNull(openPath);
+        if (entry is null) throw new ArgumentNullException(nameof(entry));
+        if (openPath is null) throw new ArgumentNullException(nameof(openPath));
 
         var phrase = CleanPhrase(entry.Phrase);
         if (!TryResolvePath(entry.Path, out var fullPath, out var pathError))

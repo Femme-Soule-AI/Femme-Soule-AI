@@ -85,7 +85,7 @@ public sealed class MusicDetector : IDisposable
             {
                 _analyzer = new MusicAnalyzer(capture.WaveFormat.SampleRate);
                 _capture = capture;
-                _lastDataTicks = Environment.TickCount64;
+                _lastDataTicks = Compat.TickCount64;
             }
 
             capture.DataAvailable += OnDataAvailable;
@@ -149,7 +149,7 @@ public sealed class MusicDetector : IDisposable
 
         // WASAPI-loopback в тишине либо вообще не присылает пакетов, либо шлёт пустые:
         // тогда «тишину» подкармливаем сами, иначе танец не остановится
-        if (Environment.TickCount64 - Interlocked.Read(ref _lastDataTicks) < 350) return;
+        if (Compat.TickCount64 - Interlocked.Read(ref _lastDataTicks) < 350) return;
 
         Process(0f, 0.2f);
     }
@@ -214,7 +214,7 @@ public sealed class MusicDetector : IDisposable
         if (seconds <= 0 || double.IsNaN(seconds)) return;
 
         // пустые пакеты в тишине не считаем «данными»: иначе сторожевой таймер не сработает
-        Interlocked.Exchange(ref _lastDataTicks, Environment.TickCount64);
+        Interlocked.Exchange(ref _lastDataTicks, Compat.TickCount64);
 
         MusicAnalyzer analyzer;
         lock (_sync) analyzer = _analyzer;

@@ -173,6 +173,24 @@
       <Setter Property="FontSize" Value="11.5"/>
     </Style>
 
+    <!-- тонкая полоса прогресса скачивания модели в палитре Фам -->
+    <Style x:Key="FamProgress" TargetType="ProgressBar">
+      <Setter Property="Height" Value="6"/>
+      <Setter Property="Background" Value="#33FF8095"/>
+      <Setter Property="Foreground" Value="{StaticResource AccentBrush}"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ProgressBar">
+            <Grid>
+              <Border x:Name="PART_Track" Background="{TemplateBinding Background}" CornerRadius="3"/>
+              <Border x:Name="PART_Indicator" HorizontalAlignment="Left" Background="{TemplateBinding Foreground}" CornerRadius="3"/>
+            </Grid>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
     <Style x:Key="DangerButton" TargetType="Button" BasedOn="{StaticResource GhostButton}">
       <Setter Property="Foreground" Value="{StaticResource AccentSoftBrush}"/>
       <Setter Property="BorderBrush" Value="#80FF4D6D"/>
@@ -1609,6 +1627,70 @@
                                      Foreground="{StaticResource FaintBrush}"
                                      TextWrapping="Wrap"
                                      Margin="0,4,0,0"/>
+
+                          <!-- скачивание зрячей модели, если её ещё нет в Ollama -->
+                          <Border x:Name="VisionModelDownloadPanel"
+                                  Visibility="Collapsed"
+                                  Background="#1AFF3355"
+                                  BorderBrush="#55FF8095"
+                                  BorderThickness="1"
+                                  CornerRadius="4"
+                                  Padding="9,8"
+                                  Margin="0,8,0,0">
+                            <StackPanel>
+                              <Grid>
+                                <Grid.ColumnDefinitions>
+                                  <ColumnDefinition Width="*"/>
+                                  <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock x:Name="VisionModelDownloadText"
+                                           Grid.Column="0"
+                                           FontSize="11.5"
+                                           Foreground="{StaticResource TextSecondaryBrush}"
+                                           TextWrapping="Wrap"
+                                           LineHeight="16.5"
+                                           VerticalAlignment="Center"/>
+                                <Button x:Name="VisionModelDownloadButton"
+                                        Grid.Column="1"
+                                        Style="{StaticResource AccentButton}"
+                                        Height="30"
+                                        Padding="12,0"
+                                        FontSize="11.5"
+                                        Margin="10,0,0,0"
+                                        VerticalAlignment="Center"
+                                        Click="OnDownloadVisionModelClick"/>
+                              </Grid>
+                              <Grid x:Name="VisionModelDownloadProgressRow" Visibility="Collapsed" Margin="0,8,0,0">
+                                <Grid.ColumnDefinitions>
+                                  <ColumnDefinition Width="*"/>
+                                  <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <ProgressBar x:Name="VisionModelDownloadProgress"
+                                             Grid.Column="0"
+                                             Style="{StaticResource FamProgress}"
+                                             Minimum="0"
+                                             Maximum="100"
+                                             VerticalAlignment="Center"/>
+                                <TextBlock x:Name="VisionModelDownloadPercent"
+                                           Grid.Column="1"
+                                           FontFamily="Consolas"
+                                           FontSize="10.5"
+                                           FontWeight="Bold"
+                                           Foreground="{StaticResource AccentSoftBrush}"
+                                           MinWidth="42"
+                                           TextAlignment="Right"
+                                           Margin="8,0,0,0"
+                                           VerticalAlignment="Center"/>
+                              </Grid>
+                              <TextBlock x:Name="VisionModelDownloadDetail"
+                                         FontFamily="Consolas"
+                                         FontSize="9.5"
+                                         Foreground="{StaticResource FaintBrush}"
+                                         TextWrapping="Wrap"
+                                         Margin="0,5,0,0"
+                                         Visibility="Collapsed"/>
+                            </StackPanel>
+                          </Border>
                         </StackPanel>
                       </Border>
                     </StackPanel>
@@ -1950,6 +2032,70 @@
                                      Foreground="{StaticResource FaintBrush}"
                                      TextWrapping="Wrap"
                                      Margin="0,4,0,0"/>
+
+                          <!-- скачивание разговорной модели, если её ещё нет в Ollama -->
+                          <Border x:Name="ModelDownloadPanel"
+                                  Visibility="Collapsed"
+                                  Background="#1AFF3355"
+                                  BorderBrush="#55FF8095"
+                                  BorderThickness="1"
+                                  CornerRadius="4"
+                                  Padding="9,8"
+                                  Margin="0,8,0,0">
+                            <StackPanel>
+                              <Grid>
+                                <Grid.ColumnDefinitions>
+                                  <ColumnDefinition Width="*"/>
+                                  <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock x:Name="ModelDownloadText"
+                                           Grid.Column="0"
+                                           FontSize="11.5"
+                                           Foreground="{StaticResource TextSecondaryBrush}"
+                                           TextWrapping="Wrap"
+                                           LineHeight="16.5"
+                                           VerticalAlignment="Center"/>
+                                <Button x:Name="ModelDownloadButton"
+                                        Grid.Column="1"
+                                        Style="{StaticResource AccentButton}"
+                                        Height="30"
+                                        Padding="12,0"
+                                        FontSize="11.5"
+                                        Margin="10,0,0,0"
+                                        VerticalAlignment="Center"
+                                        Click="OnDownloadChatModelClick"/>
+                              </Grid>
+                              <Grid x:Name="ModelDownloadProgressRow" Visibility="Collapsed" Margin="0,8,0,0">
+                                <Grid.ColumnDefinitions>
+                                  <ColumnDefinition Width="*"/>
+                                  <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <ProgressBar x:Name="ModelDownloadProgress"
+                                             Grid.Column="0"
+                                             Style="{StaticResource FamProgress}"
+                                             Minimum="0"
+                                             Maximum="100"
+                                             VerticalAlignment="Center"/>
+                                <TextBlock x:Name="ModelDownloadPercent"
+                                           Grid.Column="1"
+                                           FontFamily="Consolas"
+                                           FontSize="10.5"
+                                           FontWeight="Bold"
+                                           Foreground="{StaticResource AccentSoftBrush}"
+                                           MinWidth="42"
+                                           TextAlignment="Right"
+                                           Margin="8,0,0,0"
+                                           VerticalAlignment="Center"/>
+                              </Grid>
+                              <TextBlock x:Name="ModelDownloadDetail"
+                                         FontFamily="Consolas"
+                                         FontSize="9.5"
+                                         Foreground="{StaticResource FaintBrush}"
+                                         TextWrapping="Wrap"
+                                         Margin="0,5,0,0"
+                                         Visibility="Collapsed"/>
+                            </StackPanel>
+                          </Border>
                         </StackPanel>
                       </Border>
                     </StackPanel>

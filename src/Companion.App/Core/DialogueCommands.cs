@@ -76,7 +76,7 @@ public static class DialogueCommands
 
         if (words.Count == 0) return false;
 
-        var joined = string.Join(' ', words);
+        var joined = string.Join(" ", words);
         if (SingleStopWords.Contains(joined) || StopPhrases.Contains(joined)) return true;
         if (words.All(SingleStopWords.Contains)) return true;
 
@@ -89,7 +89,7 @@ public static class DialogueCommands
         if (start > end) return false;
 
         var trimmed = words.Skip(start).Take(end - start + 1).ToList();
-        var phrase = string.Join(' ', trimmed);
+        var phrase = string.Join(" ", trimmed);
         return SingleStopWords.Contains(phrase) || StopPhrases.Contains(phrase) || trimmed.All(SingleStopWords.Contains);
     }
 

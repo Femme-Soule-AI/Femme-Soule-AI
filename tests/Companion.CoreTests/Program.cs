@@ -2884,6 +2884,128 @@ if (Environment.GetEnvironmentVariable("COMPANION_LIVE_SEARCH") == "1")
           emptyVisionChoices.Skip(1).SequenceEqual(visionCatalog),
         "Каталог моделей: при пустом значении список начинается с подсказки «Модель не выбрана»");
 
+    // скачивание моделей: разбор вывода ollama pull, проверка установленных, понятные ошибки
+    var pullParser = new ModelPullParser();
+    pullParser.ApplyLine("{\"status\":\"pulling manifest\"}");
+    Check(pullParser.Status == "pulling manifest" && !pullParser.Snapshot().HasTotal && pullParser.Snapshot().Percent == 0,
+        "Скачивание моделей: строка «pulling manifest» без размера не даёт процентов");
+
+    pullParser.ApplyLine("{\"status\":\"pulling 96c415656d37\",\"digest\":\"sha256:aaa\",\"total\":4000,\"completed\":1000}");
+    pullParser.ApplyLine("{\"status\":\"pulling 96c415656d37\",\"digest\":\"sha256:aaa\",\"total\":4000,\"completed\":2000}");
+    pullParser.ApplyLine("{\"status\":\"pulling 1234567890ab\",\"digest\":\"sha256:bbb\",\"total\":6000,\"completed\":3000}");
+    Check(pullParser.Snapshot().Percent == 50 && pullParser.Completed == 5000 && pullParser.Total == 10000 && pullParser.Snapshot().HasTotal,
+        "Скачивание моделей: прогресс по нескольким слоям суммируется и не прыгает назад");
+    pullParser.ApplyLine("{\"status\":\"pulling 96c415656d37\",\"digest\":\"sha256:aaa\",\"total\":4000,\"completed\":4000}");
+    pullParser.ApplyLine("{\"status\":\"pulling 1234567890ab\",\"digest\":\"sha256:bbb\",\"total\":6000,\"completed\":6000}");
+    pullParser.ApplyLine("{\"status\":\"verifying sha256 digest\"}");
+    pullParser.ApplyLine("{\"status\":\"success\"}");
+    Check(pullParser.IsSuccess && pullParser.Status == "success" && pullParser.Error is null && pullParser.Snapshot().Percent == 100,
+        "Скачивание моделей: завершение слоёв, verifying и success дают 100 % и признак успеха");
+
+    var pullErrorParser = new ModelPullParser();
+    pullErrorParser.ApplyLine("{\"error\":\"pull model manifest: file does not exist\"}");
+    Check(pullErrorParser.Error == "pull model manifest: file does not exist" && !pullErrorParser.IsSuccess,
+        "Скачивание моделей: JSON-ошибка ollama pull сохраняется текстом для подсказки");
+
+    var pullTextParser = new ModelPullParser();
+    pullTextParser.ApplyLine("Error: could not connect to ollama app");
+    pullTextParser.ApplyLine("{это не json");
+    Check(pullTextParser.Error is not null && pullTextParser.Error.Contains("could not connect") &&
+          pullTextParser.Status == "{это не json" && !pullTextParser.IsSuccess,
+        "Скачивание моделей: текстовая ошибка и не-JSON строка не роняют разбор");
+
+    // этот CLI печатает прогресс в stderr текстом с ANSI-кодами и спиннером
+    var textPull = new ModelPullParser();
+    textPull.ApplyChunk("\u001b[?2026h\u001b[?25l\u001b[1Gpulling manifest ⠋ \u001b[K\u001b[?25h\u001b[?2026l\u001b[?2026h\u001b[?25l\u001b[1Gpulling manifest ⠙ \u001b[K\u001b[?25h\u001b[?2026l\n");
+    Check(textPull.Status == "pulling manifest" && textPull.Total == 0 && textPull.Error is null,
+        "Скачивание моделей: спиннер и ANSI-коды в stderr не мешают статусу «pulling manifest»");
+
+    textPull.ApplyChunk("pulling c5396e06af29:  25% ▕█████             ▏ 995 MB/ 3.9 GB  12 MB/s\r");
+    var textQuarter = textPull.Snapshot();
+    textPull.ApplyChunk("pulling c5396e06af29: 100% ▕██████████████████▏ 3.9 GB\n");
+    var textDone = textPull.Snapshot();
+    textPull.ApplyChunk("verifying sha256 digest \u001b[K\n");
+    var textVerifying = textPull.Status;
+    textPull.ApplyChunk("writing manifest ⠋ \u001b[K\nsuccess \u001b[K\u001b[?25h\n");
+    Check(textQuarter.HasTotal && textQuarter.Percent >= 24 && textQuarter.Percent <= 26 &&
+          textQuarter.Completed > 900L * 1024 * 1024 && textDone.Percent == 100 &&
+          textVerifying == "verifying" && textPull.IsSuccess && textPull.Error is null && textPull.Status == "success",
+        "Скачивание моделей: текстовый прогресс из stderr (проценты, «X/Y», 100 % без знаменателя, verifying, success) разбирается");
+
+    var splitPull = new ModelPullParser();
+    splitPull.ApplyChunk("{\"status\":\"pulling abc\",\"digest\":\"sha256:aa\",\"total\":1000,");
+    splitPull.ApplyChunk("\"completed\":250}\n");
+    splitPull.Flush();
+    Check(splitPull.Snapshot().Percent == 25 && splitPull.Completed == 250 && splitPull.Total == 1000,
+        "Скачивание моделей: строка прогресса, разорванная между порциями чтения, собирается целиком");
+
+    var failPull = new ModelPullParser();
+    failPull.ApplyChunk("\u001b[1Gpulling manifest ⠋ \u001b[K\nError: pull model manifest: file does not exist\n");
+    Check(failPull.Error == "pull model manifest: file does not exist" && !failPull.IsSuccess,
+        "Скачивание моделей: Error: из stderr становится текстом ошибки для подсказки");
+
+    Check(ModelDownloader.NormalizeName("  Qwen2.5:3B-Instruct ") == "qwen2.5:3b-instruct" &&
+          ModelDownloader.NormalizeName("llama3") == "llama3:latest" &&
+          ModelDownloader.NormalizeName("registry.local:5000/team/model") == "registry.local:5000/team/model:latest" &&
+          ModelDownloader.NormalizeName("registry.local:5000/team/model:Q4") == "registry.local:5000/team/model:q4" &&
+          ModelDownloader.NormalizeName("") == "",
+        "Скачивание моделей: имя модели приводится к нижнему регистру и явному тегу, порт реестра не путается с тегом");
+
+    var fakeInstalled = new[] { "qwen2.5:3b-instruct", "llama3:latest", "qwen3-vl:8b-instruct" };
+    Check(ModelDownloader.IsInstalled(fakeInstalled, "QWEN3-VL:8B-INSTRUCT") &&
+          ModelDownloader.IsInstalled(fakeInstalled, "llama3") &&
+          ModelDownloader.MatchesInstalledName("llama3:latest", "llama3") &&
+          !ModelDownloader.IsInstalled(fakeInstalled, "llama3.1:8b") &&
+          !ModelDownloader.IsInstalled(fakeInstalled, "qwen2.5:3b") &&
+          !ModelDownloader.IsInstalled(null, "qwen2.5:3b-instruct") &&
+          !ModelDownloader.IsInstalled(fakeInstalled, ""),
+        "Скачивание моделей: установленная модель узнаётся без учёта регистра и тега latest, похожие имена не путаются");
+
+    Check(ModelDownloader.ParseInstalledNames("{\"models\":[{\"name\":\"a:1\"},{\"model\":\"b:2\"},{\"name\":\"\"}]}") is { Count: 2 } parsedTags &&
+          parsedTags[0] == "a:1" && parsedTags[1] == "b:2" &&
+          ModelDownloader.ParseInstalledNames("{\"models\":[]}") is { Count: 0 } &&
+          ModelDownloader.ParseInstalledNames("не json") is null &&
+          ModelDownloader.ParseInstalledNames("{\"models\":{}}") is null &&
+          ModelDownloader.ParseInstalledNames("") is null,
+        "Скачивание моделей: ответ /api/tags разбирается строго - без models или с мусором это «не удалось проверить»");
+
+    var tagsPort = FreeLoopbackPort();
+    var tagsListener = StartFakeTagsServer(tagsPort,
+        "{\"models\":[{\"name\":\"qwen2.5:3b-instruct\",\"model\":\"qwen2.5:3b-instruct\"},{\"name\":\"llama3:latest\"},{\"name\":\"qwen3-vl:8b-instruct\"}]}");
+    var listedModels = ModelDownloader.ListInstalledAsync($"http://127.0.0.1:{tagsPort}").GetAwaiter().GetResult();
+    try { tagsListener.Stop(); } catch { }
+    Check(listedModels is not null && listedModels.Count == 3 && listedModels[0] == "qwen2.5:3b-instruct" &&
+          ModelDownloader.IsInstalled(listedModels, "llama3") && !ModelDownloader.IsInstalled(listedModels, "qwen2.5:14b-instruct"),
+        "Скачивание моделей: живой запрос к локальному /api/tags возвращает список моделей Ollama");
+
+    Check(ModelDownloader.ListInstalledAsync("http://127.0.0.1:" + FreeLoopbackPort()).GetAwaiter().GetResult() is null &&
+          ModelDownloader.ListInstalledAsync("ftp://127.0.0.1:11434").GetAwaiter().GetResult() is null &&
+          ModelDownloader.ListInstalledAsync("").GetAwaiter().GetResult() is null &&
+          ModelDownloader.ListInstalledAsync(null).GetAwaiter().GetResult() is null,
+        "Скачивание моделей: молчащая Ollama и неверный адрес дают «не удалось проверить» (null), а не падение");
+
+    var localMissing = ModelErrors.ExplainReplyFailure("[404] {\"error\":\"model 'qwen2.5:7b-instruct' not found, try pulling it first\"}", "qwen2.5:7b-instruct", "local");
+    var cloudMissing = ModelErrors.ExplainReplyFailure("[404] {\"error\":{\"message\":\"The model `gpt-100` does not exist\"}}", "gpt-100", "cloud");
+    var badKey = ModelErrors.ExplainReplyFailure("[401] {\"error\":\"invalid api key\"}", "gpt-4o-mini", "cloud");
+    var tooMany = ModelErrors.ExplainReplyFailure("[429] rate limit", "gpt-4o-mini", "cloud");
+    var timeoutReply = ModelErrors.ExplainReplyFailure("Модель не ответила вовремя.", "qwen2.5:3b-instruct", "local");
+    var noLinkReply = ModelErrors.ExplainReplyFailure("Нет связи с моделью: локальная Ollama не запущена", "qwen2.5:3b-instruct", "local");
+    var emptyReply = ModelErrors.ExplainReplyFailure("   ", "qwen2.5:3b-instruct", "local");
+
+    Check(localMissing.Contains("В Ollama нет разговорной модели «qwen2.5:7b-instruct»") && localMissing.Contains("Скачать модель") &&
+          localMissing.Contains("ollama pull qwen2.5:7b-instruct") && localMissing.Contains("милый") && !localMissing.Contains("[404]"),
+        "Ошибка модели: локальной модели нет в Ollama - Фам подсказывает кнопку «Скачать модель» и команду ollama pull");
+    Check(cloudMissing.Contains("Облачная модель «gpt-100» не нашлась") && cloudMissing.Contains("Модель и сервер") &&
+          !cloudMissing.Contains("ollama pull") && !cloudMissing.Contains("[404]") && cloudMissing.Contains("милый"),
+        "Ошибка модели: облачной модели нет у провайдера - понятная фраза про настройки, без ollama pull");
+    Check(badKey.Contains("API-ключ") && !badKey.Contains("[401]") && tooMany.Contains("подождать") && !tooMany.Contains("[429]") &&
+          timeoutReply == "Модель не ответила вовремя." && noLinkReply.StartsWith("Нет связи с моделью") &&
+          emptyReply.Contains("ничего не ответила") && emptyReply.Contains("милый"),
+        "Ошибка модели: 401/429 объясняются по-русски, таймаут и «нет связи» остаются как были, пустой ответ тоже объяснён");
+    Check(!HasDash(localMissing) && !HasDash(cloudMissing) && !HasDash(badKey) && !HasDash(tooMany) && !HasDash(emptyReply) &&
+          !localMissing.Contains("  ") && !cloudMissing.Contains("  "),
+        "Ошибка модели: все новые фразы без длинных тире и двойных пробелов");
+
     // черновик: правки не трогают живой объект до применения
     var live = new AppSettings { WindowLeft = 111, WindowTop = 222 };
     var draft = new SettingsDraft(live);
@@ -3096,6 +3218,44 @@ static void FeedAnalyzer(MusicAnalyzer analyzer, float[] audio)
         Array.Copy(audio, pos, part, 0, n);
         analyzer.Feed(part);
     }
+}
+
+static int FreeLoopbackPort()
+{
+    var probe = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+    probe.Start();
+    var port = ((System.Net.IPEndPoint)probe.LocalEndpoint).Port;
+    probe.Stop();
+    return port;
+}
+
+// крошечный HTTP-сервер на 127.0.0.1: один раз отвечает JSON на GET /api/tags, как Ollama
+static System.Net.Sockets.TcpListener StartFakeTagsServer(int port, string json)
+{
+    var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, port);
+    listener.Start();
+    _ = Task.Run(async () =>
+    {
+        try
+        {
+            using var client = await listener.AcceptTcpClientAsync();
+            using var stream = client.GetStream();
+            var buffer = new byte[4096];
+            _ = await stream.ReadAsync(buffer);
+            var body = Encoding.UTF8.GetBytes(json);
+            var head = Encoding.ASCII.GetBytes(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: " + body.Length +
+                "\r\nConnection: close\r\n\r\n");
+            await stream.WriteAsync(head);
+            await stream.WriteAsync(body);
+            await stream.FlushAsync();
+        }
+        catch
+        {
+            // тест уже закрыл слушатель
+        }
+    });
+    return listener;
 }
 
 sealed class FakeComputerHost : IComputerHost

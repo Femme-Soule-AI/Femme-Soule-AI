@@ -258,7 +258,7 @@ public static class LocalCommands
 
         var source = stripped.Length >= 2 ? stripped : tail;
         var words = Regex.Matches(source.ToLowerInvariant(), @"[а-яёa-z0-9-]{3,}")
-            .Select(m => m.Value)
+            .Cast<Match>().Select(m => m.Value)
             .Where(w => !ForgetStopWords.Contains(w))
             .Distinct()
             .ToList();

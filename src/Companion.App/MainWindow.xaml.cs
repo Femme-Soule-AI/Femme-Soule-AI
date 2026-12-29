@@ -290,7 +290,7 @@ public partial class MainWindow : Window
     /// <summary>Масштабирует персонажа, удерживая нижний правый угол на месте.</summary>
     private void ApplyScale(double scale)
     {
-        scale = Math.Clamp(scale, 0.3, 2.0);
+        scale = Compat.Clamp(scale, 0.3, 2.0);
         _settings.SpriteScale = scale;
 
         var bottom = Top + Height;
@@ -723,8 +723,8 @@ public partial class MainWindow : Window
         {
             // Позиция могла остаться от другого разрешения или уехать за край:
             // держим на экране хотя бы полосу с облачком и головой персонажа.
-            Left = Math.Clamp(left, area.Left - Width + 120, area.Right - 120);
-            Top = Math.Clamp(top, area.Top, area.Bottom - 220);
+            Left = Compat.Clamp(left, area.Left - Width + 120, area.Right - 120);
+            Top = Compat.Clamp(top, area.Top, area.Bottom - 220);
             return;
         }
 
@@ -967,7 +967,7 @@ public partial class MainWindow : Window
         var seconds = 180.0 + _random.Next(180);
         if (_settings.MoodEnabled) seconds *= _mood.ChatterFactor();
 
-        _chatterTimer.Interval = TimeSpan.FromSeconds(Math.Clamp(seconds, 90, 900));
+        _chatterTimer.Interval = TimeSpan.FromSeconds(Compat.Clamp(seconds, 90, 900));
         _chatterTimer.Start();
     }
 
@@ -1905,6 +1905,10 @@ public partial class MainWindow : Window
                 }
             }
 
+            // сырую ошибку сервера ([404] model not found и подобные) показываем понятной фразой Фам
+            if (modelFailed)
+                reply = ModelErrors.ExplainReplyFailure(reply, _settings.Model, _settings.Provider);
+
             if (!clearedAll)
             {
                 // неудачный ответ модели (нет связи, таймаут, ошибка) не кладём в историю и память:
@@ -2305,7 +2309,7 @@ public partial class MainWindow : Window
         StateLog($"экран: {_settings.VisionModel} ответила за {sw.Elapsed.TotalSeconds:0.0} с ({(visionLoaded ? "прогретая" : "холодная")}, всего {totalSw.Elapsed.TotalSeconds:0.0} с): {Shorten(reply, 160)}");
 
         if (reply.StartsWith("[404]", StringComparison.Ordinal) || reply.Contains("not found", StringComparison.OrdinalIgnoreCase))
-            return $"Я пока слепая, милый: в Ollama нет зрячей модели «{_settings.VisionModel}». Скачай её командой: ollama pull {_settings.VisionModel}";
+            return $"Я пока слепая, милый: в Ollama нет зрячей модели «{_settings.VisionModel}». Открой настройки, раздел «Экран и интернет»: под списком есть кнопка «Скачать модель» - или скачай вручную: ollama pull {_settings.VisionModel}";
 
         if (reply.StartsWith("[400]", StringComparison.Ordinal))
             return $"Я пока не вижу картинок, милый: модель «{_settings.VisionModel}» их не понимает. Нужна зрячая, например qwen3-vl:8b-instruct: ollama pull qwen3-vl:8b-instruct";
@@ -2352,7 +2356,7 @@ public partial class MainWindow : Window
             for (var i = 2; File.Exists(path); i++)
                 path = Path.Combine(folder, $"screenshot_{stamp}_{i}.jpg");
 
-            await File.WriteAllBytesAsync(path, shot.Jpeg);
+            await Compat.WriteAllBytesAsync(path, shot.Jpeg);
             StateLog($"скриншот: {shot.Width}×{shot.Height} (экран {shot.SourceWidth}×{shot.SourceHeight}), {shot.Jpeg.Length / 1024} КБ → {path}");
             return new ComputerOutcome(ComputerOutcomeStatus.Done);
         }

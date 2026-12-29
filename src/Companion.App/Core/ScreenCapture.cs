@@ -56,8 +56,8 @@ public static class ScreenCapture
     /// <summary>Снимает весь рабочий стол и возвращает JPEG, уменьшенный до <paramref name="maxWidth"/>.</summary>
     public static ScreenShot CaptureJpeg(int maxWidth = 1280, int jpegQuality = 75)
     {
-        maxWidth = Math.Clamp(maxWidth, 320, 4096);
-        jpegQuality = Math.Clamp(jpegQuality, 10, 100);
+        maxWidth = Compat.Clamp(maxWidth, 320, 4096);
+        jpegQuality = Compat.Clamp(jpegQuality, 10, 100);
 
         var left = GetSystemMetrics(SmXVirtualScreen);
         var top = GetSystemMetrics(SmYVirtualScreen);

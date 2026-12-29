@@ -134,7 +134,7 @@ public sealed class ContextWatcher : IDisposable
     };
 
     private readonly object _gate = new();
-    private readonly uint _ownPid = (uint)Environment.ProcessId;
+    private readonly uint _ownPid = (uint)Compat.ProcessId;
     private readonly string _logPath = Path.Combine(AppContext.BaseDirectory, "context.log");
     private readonly Timer _weatherTimer;
     private int _weatherBusy;

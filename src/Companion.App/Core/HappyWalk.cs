@@ -36,7 +36,7 @@ public static class HappyWalk
             var duration = DurationSeconds(speed);
             if (duration <= 0) return To;
 
-            var t = Math.Clamp(elapsedSeconds / duration, 0.0, 1.0);
+            var t = Compat.Clamp(elapsedSeconds / duration, 0.0, 1.0);
             return From + (To - From) * t;
         }
     }

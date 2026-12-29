@@ -71,9 +71,21 @@ public static class WakeWord
 
         foreach (var prefix in Prefixes)
         {
-            if (token.StartsWith(prefix, StringComparison.Ordinal)) return true;
+            // без MemoryExtensions.StartsWith(string, StringComparison): в .NET Framework 4.6.2 его нет
+            if (MatchesPrefix(token, prefix)) return true;
         }
 
         return false;
+    }
+
+    private static bool MatchesPrefix(ReadOnlySpan<char> token, string prefix)
+    {
+        if (prefix.Length > token.Length) return false;
+        for (var i = 0; i < prefix.Length; i++)
+        {
+            if (token[i] != prefix[i]) return false;
+        }
+
+        return true;
     }
 }

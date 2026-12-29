@@ -53,7 +53,7 @@ public sealed class CheckersServer : IDisposable
 
     public CheckersServer()
     {
-        _token = Convert.ToHexString(RandomNumberGenerator.GetBytes(12)).ToLowerInvariant();
+        _token = Compat.ToHexString(Compat.RandomBytes(12));
         _html = LoadHtml();
 
         _listener.Start();
@@ -290,7 +290,7 @@ public sealed class CheckersServer : IDisposable
         if (headerEnd < 0) return null;
 
         var headerText = Encoding.ASCII.GetString(buffer, 0, headerEnd);
-        var lines = headerText.Split("\r\n");
+        var lines = headerText.Split(new[] { "\r\n" }, StringSplitOptions.None);
         if (lines.Length == 0) return null;
 
         var parts = lines[0].Split(' ');
@@ -344,7 +344,7 @@ public sealed class CheckersServer : IDisposable
     private static Dictionary<string, string> ParseQuery(string query)
     {
         var result = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var pair in query.Split('&', StringSplitOptions.RemoveEmptyEntries))
+        foreach (var pair in query.Split(new[] { '&' }, StringSplitOptions.RemoveEmptyEntries))
         {
             var eq = pair.IndexOf('=');
             var key = eq >= 0 ? pair[..eq] : pair;
@@ -417,7 +417,7 @@ public sealed class CheckersServer : IDisposable
             if (!root.TryGetProperty("x", out var px) || !root.TryGetProperty("y", out var py)) return false;
             if (px.ValueKind != JsonValueKind.Number || py.ValueKind != JsonValueKind.Number) return false;
             if (!px.TryGetDouble(out x) || !py.TryGetDouble(out y)) return false;
-            return double.IsFinite(x) && double.IsFinite(y);
+            return Compat.IsFinite(x) && Compat.IsFinite(y);
         }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException)
         {
@@ -442,14 +442,14 @@ public sealed class CheckersServer : IDisposable
             foreach (var item in cellsEl.EnumerateArray())
             {
                 if (item.ValueKind != JsonValueKind.Number || !item.TryGetDouble(out var number) ||
-                    !double.IsFinite(number)) return false;
+                    !Compat.IsFinite(number)) return false;
                 values[i++] = number;
             }
 
             var width = root.TryGetProperty("w", out var wEl) && wEl.ValueKind == JsonValueKind.Number &&
-                        wEl.TryGetDouble(out var w) && double.IsFinite(w) ? w : 0;
+                        wEl.TryGetDouble(out var w) && Compat.IsFinite(w) ? w : 0;
             var height = root.TryGetProperty("h", out var hEl) && hEl.ValueKind == JsonValueKind.Number &&
-                         hEl.TryGetDouble(out var h) && double.IsFinite(h) ? h : 0;
+                         hEl.TryGetDouble(out var h) && Compat.IsFinite(h) ? h : 0;
             layout = (values, width, height);
             return true;
         }

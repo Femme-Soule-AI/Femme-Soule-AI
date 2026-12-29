@@ -45,7 +45,7 @@ public static class Autostart
 
     private static string ExecutablePath()
     {
-        var exe = Environment.ProcessPath;
+        var exe = Compat.ProcessPath;
 
         if (string.IsNullOrEmpty(exe) || !exe.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
             exe = Path.Combine(AppContext.BaseDirectory, "Companion.exe");

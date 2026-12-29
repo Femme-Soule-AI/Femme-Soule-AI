@@ -50,8 +50,44 @@ public partial class SettingsWindow : Window
 
     private sealed record MicOption(string Value, string Label);
 
+    /// <summary>Контролы одной панели «модель не скачана / скачивается» под списком моделей.</summary>
+    private sealed record ModelDownloadUi(
+        ComboBox Combo,
+        Border Panel,
+        TextBlock Text,
+        Button Button,
+        Grid ProgressRow,
+        ProgressBar Progress,
+        TextBlock Percent,
+        TextBlock Detail);
+
+    /// <summary>Состояние проверки и скачивания для одной модели: разговорной или зрячей.</summary>
+    private sealed class ModelSlot
+    {
+        public bool Pulling;
+        public string PullModel = "";
+        public ModelPullProgress? Progress;
+        public CancellationTokenSource? PullCts;
+        public string? Error;
+        public string ErrorModel = "";
+        public string Key = "";
+        public bool Checked;
+        public bool? Installed;
+        public bool Checking;
+        // сглаженная скорость скачивания (байт/с) и опорная точка для её расчёта
+        public long SpeedBytes;
+        public long SpeedLastCompleted;
+        public long SpeedLastTicks;
+        public int Version;
+    }
+
     private readonly SettingsDraft _draft;
     private readonly SettingsWindowOptions _options;
+    private readonly ModelSlot _chatSlot = new();
+    private readonly ModelSlot _visionSlot = new();
+    private ModelDownloadUi? _chatDownloadUi;
+    private ModelDownloadUi? _visionDownloadUi;
+    private bool _windowClosed;
 
     private readonly DispatcherTimer _noticeTimer;
     private readonly DispatcherTimer _forgetTimer;
@@ -118,6 +154,19 @@ public partial class SettingsWindow : Window
         };
 
         InitializeComponent();
+
+        _chatDownloadUi = new ModelDownloadUi(ModelCombo, ModelDownloadPanel, ModelDownloadText, ModelDownloadButton,
+            ModelDownloadProgressRow, ModelDownloadProgress, ModelDownloadPercent, ModelDownloadDetail);
+        _visionDownloadUi = new ModelDownloadUi(VisionModelCombo, VisionModelDownloadPanel, VisionModelDownloadText, VisionModelDownloadButton,
+            VisionModelDownloadProgressRow, VisionModelDownloadProgress, VisionModelDownloadPercent, VisionModelDownloadDetail);
+
+        // закрыли окно во время скачивания - отменяем pull, уже загруженное Ollama сохранит
+        Closed += (_, _) =>
+        {
+            _windowClosed = true;
+            CancelPull(_chatSlot);
+            CancelPull(_visionSlot);
+        };
 
         var area = SystemParameters.WorkArea;
         Left = area.Left + Math.Max(0, (area.Width - Width) / 2);
@@ -424,14 +473,14 @@ public partial class SettingsWindow : Window
             // Характер
             SystemPromptBox.Text = v.SystemPrompt ?? "";
 
-            TemperatureSlider.Value = Math.Clamp(v.Temperature, TemperatureSlider.Minimum, TemperatureSlider.Maximum);
+            TemperatureSlider.Value = Compat.Clamp(v.Temperature, TemperatureSlider.Minimum, TemperatureSlider.Maximum);
             TemperatureValue.Text = Math.Round(v.Temperature, 2).ToString("0.00", CultureInfo.InvariantCulture);
 
-            MaxTokensSlider.Value = Math.Clamp(v.MaxTokens, MaxTokensSlider.Minimum, MaxTokensSlider.Maximum);
+            MaxTokensSlider.Value = Compat.Clamp(v.MaxTokens, MaxTokensSlider.Minimum, MaxTokensSlider.Maximum);
             MaxTokensValue.Text = ((int)Math.Round(MaxTokensSlider.Value)).ToString(CultureInfo.InvariantCulture);
 
             // Внешность
-            SpriteScaleSlider.Value = Math.Clamp(v.SpriteScale, SpriteScaleSlider.Minimum, SpriteScaleSlider.Maximum);
+            SpriteScaleSlider.Value = Compat.Clamp(v.SpriteScale, SpriteScaleSlider.Minimum, SpriteScaleSlider.Maximum);
             SpriteScaleValue.Text = $"{Math.Round(SpriteScaleSlider.Value * 100):0} %";
 
             // Общение
@@ -574,6 +623,7 @@ public partial class SettingsWindow : Window
         }
 
         UpdateChatModelInfo();
+        RefreshChatModelInstall();
     }
 
     private void ReloadVisionModelChoices(string current)
@@ -593,6 +643,7 @@ public partial class SettingsWindow : Window
         }
 
         UpdateVisionModelInfo();
+        RefreshVisionModelInstall();
     }
 
     private void UpdateChatModelInfo()
@@ -620,11 +671,13 @@ public partial class SettingsWindow : Window
         {
             _draft.Values.Model = option.IsPlaceholder ? "" : option.Id;
             UpdateChatModelInfo();
+            RefreshChatModelInstall();
         }
         else if (ReferenceEquals(combo, VisionModelCombo))
         {
             _draft.Values.VisionModel = option.IsPlaceholder ? "" : option.Id;
             UpdateVisionModelInfo();
+            RefreshVisionModelInstall();
         }
         else
         {
@@ -632,6 +685,396 @@ public partial class SettingsWindow : Window
         }
 
         MarkEdited();
+    }
+
+    // ---------- скачивание моделей из Ollama (кнопка «Скачать модель» и прогресс) ----------
+
+    private static string InstallKey(bool isChat, string? ollamaUrl, string? model) =>
+        (isChat ? "chat|" : "vision|") +
+        (ollamaUrl ?? "").Trim().TrimEnd('/').ToLowerInvariant() + "|" +
+        (model ?? "").Trim().ToLowerInvariant();
+
+    private static void CancelPull(ModelSlot slot)
+    {
+        try
+        {
+            slot.PullCts?.Cancel();
+        }
+        catch
+        {
+            // скачивание уже завершилось
+        }
+    }
+
+    private void RefreshChatModelInstall()
+    {
+        if (_chatDownloadUi is null || _windowClosed) return;
+
+        var option = ModelCombo.SelectedItem as ModelOption;
+        if (option is null || option.IsPlaceholder || option.IsCloud)
+        {
+            _chatSlot.Version++;
+            _chatSlot.Checking = false;
+            UpdateDownloadUi(_chatSlot, _chatDownloadUi, option, isChat: true);
+            return;
+        }
+
+        _ = CheckInstalledAsync(_chatSlot, _chatDownloadUi, option, isChat: true);
+    }
+
+    private void RefreshVisionModelInstall()
+    {
+        if (_visionDownloadUi is null || _windowClosed) return;
+
+        var option = VisionModelCombo.SelectedItem as ModelOption;
+        if (option is null || option.IsPlaceholder || option.IsCloud)
+        {
+            _visionSlot.Version++;
+            _visionSlot.Checking = false;
+            UpdateDownloadUi(_visionSlot, _visionDownloadUi, option, isChat: false);
+            return;
+        }
+
+        _ = CheckInstalledAsync(_visionSlot, _visionDownloadUi, option, isChat: false);
+    }
+
+    /// <summary>Спрашивает у Ollama список скачанных моделей и обновляет панель под списком.</summary>
+    private async Task CheckInstalledAsync(ModelSlot slot, ModelDownloadUi ui, ModelOption option, bool isChat)
+    {
+        var url = (_draft.Values.OllamaUrl ?? "").Trim();
+        var key = InstallKey(isChat, url, option.Id);
+        var knownSame = slot.Checked && slot.Key == key;
+        var version = ++slot.Version;
+        slot.Checking = true;
+        if (!knownSame)
+        {
+            // новая модель проверяется молча: старая панель сразу скрывается, без мигания
+            slot.Checked = false;
+            slot.Installed = null;
+            slot.Key = key;
+            UpdateDownloadUi(slot, ui, option, isChat);
+        }
+
+        IReadOnlyList<string>? installed;
+        try
+        {
+            installed = await ModelDownloader.ListInstalledAsync(url);
+        }
+        catch
+        {
+            installed = null;
+        }
+
+        if (_windowClosed || version != slot.Version || slot.Pulling) return;
+
+        slot.Checking = false;
+        slot.Installed = installed is null ? null : ModelDownloader.IsInstalled(installed, option.Id);
+        slot.Checked = true;
+        slot.Key = key;
+        if (slot.Installed == true && string.Equals(slot.ErrorModel, option.Id, StringComparison.OrdinalIgnoreCase))
+        {
+            slot.Error = null;
+            slot.ErrorModel = "";
+        }
+
+        UpdateDownloadUi(slot, ui, ui.Combo.SelectedItem as ModelOption, isChat);
+    }
+
+    /// <summary>Показывает под списком: «модель не скачана» с кнопкой, ход скачивания или ошибку.</summary>
+    private void UpdateDownloadUi(ModelSlot slot, ModelDownloadUi ui, ModelOption? option, bool isChat)
+    {
+        if (_windowClosed) return;
+
+        // идёт скачивание - показываем прогресс, даже если выбрана другая модель или облако
+        if (slot.Pulling)
+        {
+            ui.Panel.Visibility = Visibility.Visible;
+            var same = option is not null && !option.IsCloud && !option.IsPlaceholder &&
+                       string.Equals(option.Id, slot.PullModel, StringComparison.OrdinalIgnoreCase);
+            ui.Text.Text = same
+                ? $"Скачиваю модель «{slot.PullModel}» - Ollama загрузит её один раз, потом она останется на диске."
+                : $"Скачивается модель «{slot.PullModel}». Ты выбрал другую - загрузка продолжится, её можно отменить этой кнопкой.";
+            ui.Button.Content = "Отменить";
+            ui.Button.Visibility = Visibility.Visible;
+            ui.Button.IsEnabled = true;
+            ui.ProgressRow.Visibility = Visibility.Visible;
+
+            var p = slot.Progress;
+            if (p is not null && p.HasTotal)
+            {
+                // десятые доли процента: на медленной сети первые проценты идут минутами, и «0 %» выглядит как зависание
+                var percent = Compat.Clamp(p.Completed * 100.0 / p.Total, 0.0, 100.0);
+                ui.Progress.Value = percent;
+                ui.Percent.Text = percent.ToString("0.0", CultureInfo.InvariantCulture) + " %";
+            }
+            else
+            {
+                ui.Progress.Value = 0;
+                ui.Percent.Text = "…";
+            }
+
+            ui.Detail.Visibility = Visibility.Visible;
+            ui.Detail.Text = DescribePullProgress(p, slot.SpeedBytes);
+            return;
+        }
+
+        ui.ProgressRow.Visibility = Visibility.Collapsed;
+        ui.Progress.Value = 0;
+
+        if (option is null || option.IsPlaceholder || option.IsCloud)
+        {
+            ui.Panel.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        var key = InstallKey(isChat, _draft.Values.OllamaUrl, option.Id);
+        var known = slot.Checked && slot.Key == key;
+
+        // пока идёт проверка, панель не мигает; если Ollama молчит, она появится с кнопкой через таймаут
+        if (!known && slot.Checking && slot.Key == key)
+        {
+            ui.Panel.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        if (known && slot.Installed == true)
+        {
+            ui.Panel.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        ui.Panel.Visibility = Visibility.Visible;
+        var size = option.DiskGb > 0 ? $" ({option.DiskLabel})" : "";
+        ui.Button.Content = "Скачать модель" + size;
+        ui.Button.Visibility = Visibility.Visible;
+        ui.Button.IsEnabled = true;
+
+        if (known && slot.Installed == false)
+            ui.Text.Text = $"Модель «{option.Id}» ещё не скачана в Ollama. Нажми «Скачать модель» - Ollama загрузит её один раз, потом она останется на диске.";
+        else
+            ui.Text.Text = $"Не удалось проверить, есть ли модель «{option.Id}» в Ollama (сервер не отвечает). Кнопка «Скачать модель» сначала поднимет Ollama, потом загрузит модель.";
+
+        var error = string.Equals(slot.ErrorModel, option.Id, StringComparison.OrdinalIgnoreCase) ? slot.Error : null;
+        if (!string.IsNullOrWhiteSpace(error))
+        {
+            ui.Detail.Visibility = Visibility.Visible;
+            ui.Detail.Text = "Прошлая попытка не удалась: " + ShortenDetail(error!, 220);
+        }
+        else
+        {
+            ui.Detail.Visibility = Visibility.Collapsed;
+            ui.Detail.Text = "";
+        }
+    }
+
+    private static string DescribePullProgress(ModelPullProgress? progress, long speedBytes = 0)
+    {
+        if (progress is null) return "Ollama готовится к скачиванию…";
+
+        var status = TranslatePullStatus(progress.Status);
+        if (status.Length == 0) status = "Ollama готовится к скачиванию…";
+        if (!progress.HasTotal) return speedBytes > 0 ? $"{status} · {FormatSpeed(speedBytes)}" : status;
+
+        var text = $"{status} · {FormatSize(progress.Completed)} из {FormatSize(progress.Total)}";
+        var pulling = (progress.Status ?? "").Trim().StartsWith("pulling ", StringComparison.OrdinalIgnoreCase);
+        if (pulling && speedBytes > 0)
+        {
+            text += $" · {FormatSpeed(speedBytes)}";
+            var remaining = progress.Total - progress.Completed;
+            if (remaining > 0)
+            {
+                var seconds = (long)Math.Ceiling(remaining / (double)speedBytes);
+                text += $" · осталось ≈ {FormatEta(seconds)}";
+            }
+        }
+
+        return text;
+    }
+
+    private static string FormatSize(long bytes)
+    {
+        const double gb = 1024.0 * 1024.0 * 1024.0;
+        const double mb = 1024.0 * 1024.0;
+        if (bytes >= gb) return (bytes / gb).ToString("0.0", CultureInfo.InvariantCulture) + " ГБ";
+        var megabytes = bytes / mb;
+        return megabytes >= 10
+            ? megabytes.ToString("0", CultureInfo.InvariantCulture) + " МБ"
+            : megabytes.ToString("0.0", CultureInfo.InvariantCulture) + " МБ";
+    }
+
+    private static string FormatSpeed(long bytesPerSecond)
+    {
+        const double mb = 1024.0 * 1024.0;
+        if (bytesPerSecond >= 10 * mb) return (bytesPerSecond / mb).ToString("0", CultureInfo.InvariantCulture) + " МБ/с";
+        if (bytesPerSecond >= mb) return (bytesPerSecond / mb).ToString("0.00", CultureInfo.InvariantCulture) + " МБ/с";
+        return (bytesPerSecond / 1024.0).ToString("0", CultureInfo.InvariantCulture) + " КБ/с";
+    }
+
+    private static string FormatEta(long seconds)
+    {
+        if (seconds <= 0) return "меньше минуты";
+        if (seconds < 60) return "меньше минуты";
+        if (seconds < 3600) return $"{seconds / 60} мин";
+        var hours = seconds / 3600;
+        var minutes = seconds % 3600 / 60;
+        if (hours >= 24) return $"{hours / 24} дн {hours % 24} ч";
+        return minutes > 0 ? $"{hours} ч {minutes} мин" : $"{hours} ч";
+    }
+
+    private static string TranslatePullStatus(string? status)
+    {
+        var text = (status ?? "").Trim();
+        if (text.Length == 0) return "";
+        if (text.StartsWith("pulling manifest", StringComparison.OrdinalIgnoreCase)) return "Ollama читает манифест модели…";
+        if (text.StartsWith("pulling ", StringComparison.OrdinalIgnoreCase)) return "Ollama скачивает слои модели…";
+        if (text.StartsWith("verifying", StringComparison.OrdinalIgnoreCase)) return "Ollama проверяет целостность скачанного…";
+        if (text.StartsWith("writing manifest", StringComparison.OrdinalIgnoreCase)) return "Ollama записывает манифест…";
+        if (text.StartsWith("removing unused", StringComparison.OrdinalIgnoreCase)) return "Ollama убирает ненужные слои…";
+        if (text.StartsWith("success", StringComparison.OrdinalIgnoreCase)) return "Готово";
+        return text;
+    }
+
+    private static string ShortenDetail(string text, int max) =>
+        text.Length <= max ? text : text[..max] + "…";
+
+    private async void OnDownloadChatModelClick(object sender, RoutedEventArgs e) =>
+        await OnDownloadButtonClickAsync(_chatSlot, _chatDownloadUi, isChat: true);
+
+    private async void OnDownloadVisionModelClick(object sender, RoutedEventArgs e) =>
+        await OnDownloadButtonClickAsync(_visionSlot, _visionDownloadUi, isChat: false);
+
+    /// <summary>
+    /// Кнопка под списком: «Скачать модель (X ГБ)» запускает «ollama pull» с прогрессом,
+    /// «Отменить» останавливает загрузку (скачанные части Ollama сохранит).
+    /// </summary>
+    private async Task OnDownloadButtonClickAsync(ModelSlot slot, ModelDownloadUi? ui, bool isChat)
+    {
+        if (ui is null || _windowClosed) return;
+
+        if (slot.Pulling)
+        {
+            CancelPull(slot);
+            return;
+        }
+
+        var option = ui.Combo.SelectedItem as ModelOption;
+        if (option is null || option.IsPlaceholder || option.IsCloud) return;
+
+        var settings = _draft.Values.Clone();
+        var exe = OllamaLauncher.FindExecutable(settings.OllamaPath);
+        if (exe is null)
+        {
+            slot.Error = "ollama.exe не найден. Укажи путь к нему в разделе «Модель и сервер», поле «Путь к ollama.exe».";
+            slot.ErrorModel = option.Id;
+            UpdateDownloadUi(slot, ui, option, isChat);
+            ShowNotice(slot.Error, NoticeKind.Error);
+            return;
+        }
+
+        var model = option.Id.Trim();
+        var url = (settings.OllamaUrl ?? "").Trim();
+
+        slot.Pulling = true;
+        slot.PullModel = model;
+        slot.Progress = null;
+        slot.SpeedBytes = 0;
+        slot.SpeedLastCompleted = 0;
+        slot.SpeedLastTicks = 0;
+        slot.Error = null;
+        slot.ErrorModel = "";
+        slot.Version++;
+        slot.Checking = false;
+        _closeArmed = false;
+        slot.PullCts = new CancellationTokenSource();
+        var ct = slot.PullCts.Token;
+
+        UpdateDownloadUi(slot, ui, option, isChat);
+        ShowNotice($"Скачиваю модель «{model}» - Ollama загрузит её один раз, прогресс будет здесь.", NoticeKind.Info);
+
+        var progress = new Progress<ModelPullProgress>(p =>
+        {
+            if (_windowClosed || !slot.Pulling) return;
+            if (p.HasTotal)
+            {
+                // скорость считаем по окну примерно в секунду и слегка сглаживаем, чтобы цифра не дёргалась
+                var now = Stopwatch.GetTimestamp();
+                if (slot.SpeedLastTicks == 0 || p.Completed < slot.SpeedLastCompleted)
+                {
+                    slot.SpeedLastTicks = now;
+                    slot.SpeedLastCompleted = p.Completed;
+                    slot.SpeedBytes = 0;
+                }
+                else
+                {
+                    var elapsed = (now - slot.SpeedLastTicks) / (double)Stopwatch.Frequency;
+                    if (elapsed >= 1.0)
+                    {
+                        var instant = (p.Completed - slot.SpeedLastCompleted) / elapsed;
+                        slot.SpeedBytes = slot.SpeedBytes <= 0
+                            ? (long)instant
+                            : (long)(slot.SpeedBytes * 0.6 + instant * 0.4);
+                        slot.SpeedLastTicks = now;
+                        slot.SpeedLastCompleted = p.Completed;
+                    }
+                }
+            }
+
+            slot.Progress = p;
+            UpdateDownloadUi(slot, ui, ui.Combo.SelectedItem as ModelOption, isChat);
+        });
+
+        ModelPullResult result;
+        try
+        {
+            // если сервер Ollama не запущен - поднимаем его, потом качаем модель
+            await OllamaLauncher.EnsureRunningAsync(new LlmClient(settings), settings, log: null, ct);
+            result = await ModelDownloader.PullAsync(exe, model, progress, ct);
+        }
+        catch (OperationCanceledException)
+        {
+            result = ModelPullResult.Canceled();
+        }
+        catch (Exception ex)
+        {
+            result = ModelPullResult.Fail(ex.Message);
+        }
+
+        if (_windowClosed) return;
+
+        slot.Pulling = false;
+        slot.Progress = null;
+        slot.SpeedBytes = 0;
+        slot.SpeedLastCompleted = 0;
+        slot.SpeedLastTicks = 0;
+        try { slot.PullCts?.Dispose(); } catch { /* уже освобождён */ }
+        slot.PullCts = null;
+
+        if (result.Success)
+        {
+            // модель точно появилась в Ollama по этому адресу - панель под списком скрывается
+            slot.Checked = true;
+            slot.Key = InstallKey(isChat, url, model);
+            slot.Installed = true;
+            slot.Checking = false;
+            slot.Error = null;
+            slot.ErrorModel = "";
+            UpdateDownloadUi(slot, ui, ui.Combo.SelectedItem as ModelOption, isChat);
+            ShowNotice($"Модель «{model}» скачана - Ollama сохранила её на диске, милый.", NoticeKind.Success);
+            if (isChat) RefreshChatModelInstall(); else RefreshVisionModelInstall();
+            return;
+        }
+
+        if (!result.Cancelled)
+        {
+            slot.Error = string.IsNullOrWhiteSpace(result.Detail) ? "Ollama не смогла скачать модель." : result.Detail;
+            slot.ErrorModel = model;
+            UpdateDownloadUi(slot, ui, ui.Combo.SelectedItem as ModelOption, isChat);
+            ShowNotice($"Не удалось скачать модель «{model}»: {ShortenDetail(slot.Error!, 220)}", NoticeKind.Error);
+            return;
+        }
+
+        UpdateDownloadUi(slot, ui, ui.Combo.SelectedItem as ModelOption, isChat);
+        ShowNotice($"Скачивание модели «{model}» отменено. Уже загруженные части Ollama сохранит и продолжит с них в следующий раз.", NoticeKind.Warning);
     }
 
     private void UpdateScalePreview()
@@ -734,7 +1177,7 @@ public partial class SettingsWindow : Window
     {
         if (_loading) return;
         var value = Math.Round(TemperatureSlider.Value / 0.05) * 0.05;
-        _draft.Values.Temperature = Math.Round(Math.Clamp(value, 0, 2), 2);
+        _draft.Values.Temperature = Math.Round(Compat.Clamp(value, 0, 2), 2);
         TemperatureValue.Text = _draft.Values.Temperature.ToString("0.00", CultureInfo.InvariantCulture);
         MarkEdited();
     }
@@ -793,7 +1236,12 @@ public partial class SettingsWindow : Window
         switch ((sender as FrameworkElement)?.Name)
         {
             case nameof(BaseUrlBox): _draft.Values.BaseUrl = BaseUrlBox.Text; break;
-            case nameof(OllamaUrlBox): _draft.Values.OllamaUrl = OllamaUrlBox.Text; break;
+            case nameof(OllamaUrlBox):
+                _draft.Values.OllamaUrl = OllamaUrlBox.Text;
+                // адрес сменился - заново проверяем, какие модели есть по новому адресу
+                RefreshChatModelInstall();
+                RefreshVisionModelInstall();
+                break;
             case nameof(OllamaPathBox): _draft.Values.OllamaPath = OllamaPathBox.Text; break;
             case nameof(SpeechModelBox): _draft.Values.SpeechModel = SpeechModelBox.Text; break;
             case nameof(MemoryDbPathBox):
@@ -1397,8 +1845,48 @@ public partial class SettingsWindow : Window
         _closeArmed = false;
         UpdateDirtyUi();
         RefreshOverview();
-        ShowNotice(string.IsNullOrWhiteSpace(notice) ? "Сохранено и применено." : notice, NoticeKind.Success);
+        var appliedNotice = string.IsNullOrWhiteSpace(notice) ? "Сохранено и применено." : notice;
+        ShowNotice(appliedNotice, NoticeKind.Success);
+        _ = NotifyMissingModelsAfterApplyAsync(appliedNotice);
         return true;
+    }
+
+    /// <summary>
+    /// После «Применить»: если выбранной локальной модели нет в Ollama, предупреждаем и
+    /// подсказываем кнопку «Скачать модель» под списком (сама загрузка - по нажатию кнопки).
+    /// </summary>
+    private async Task NotifyMissingModelsAfterApplyAsync(string appliedNotice)
+    {
+        try
+        {
+            var values = _draft.Values.Clone();
+            var cloud = string.Equals(values.Provider, "cloud", StringComparison.OrdinalIgnoreCase);
+            var chat = cloud ? "" : (values.Model ?? "").Trim();
+            var vision = values.ScreenVision ? (values.VisionModel ?? "").Trim() : "";
+            if (chat.Length == 0 && vision.Length == 0) return;
+
+            var installed = await ModelDownloader.ListInstalledAsync(values.OllamaUrl);
+            if (_windowClosed || installed is null) return;
+
+            var missing = new List<string>();
+            if (chat.Length > 0 && !ModelDownloader.IsInstalled(installed, chat))
+                missing.Add($"«{chat}» (разговорная, раздел «Модель и сервер»)");
+            if (vision.Length > 0 && !ModelDownloader.IsInstalled(installed, vision))
+                missing.Add($"«{vision}» (зрячая, раздел «Экран и интернет»)");
+            if (missing.Count == 0) return;
+
+            // не перебиваем более свежее уведомление (например, о начале скачивания)
+            if (NoticeText.Text != appliedNotice) return;
+
+            var which = missing.Count == 1
+                ? "Модель " + missing[0] + " ещё не скачана"
+                : "Модели " + string.Join(" и ", missing) + " ещё не скачаны";
+            ShowNotice($"{appliedNotice} {which} в Ollama - открой нужный раздел и нажми «Скачать модель» под списком.", NoticeKind.Warning);
+        }
+        catch
+        {
+            // подсказка не должна мешать применению настроек
+        }
     }
 
     /// <summary>Откатывает неприменённые правки и возвращает контролы к сохранённым значениям.</summary>
@@ -1451,18 +1939,34 @@ public partial class SettingsWindow : Window
 
     private void OnWindowClosing(object? sender, CancelEventArgs e)
     {
-        if (_allowClose || !_draft.IsDirty) return;
+        if (_allowClose) return;
+
+        var pulling = new List<string>();
+        if (_chatSlot.Pulling && _chatSlot.PullModel.Length > 0) pulling.Add(_chatSlot.PullModel);
+        if (_visionSlot.Pulling && _visionSlot.PullModel.Length > 0) pulling.Add(_visionSlot.PullModel);
+        var dirty = _draft.IsDirty;
+        if (pulling.Count == 0 && !dirty) return;
 
         if (!_closeArmed)
         {
             // не блокируем модальным MessageBox: просто предупреждаем и ждём повторного закрытия
             e.Cancel = true;
             _closeArmed = true;
+            if (pulling.Count > 0)
+            {
+                var names = string.Join(", ", pulling.Select(m => $"«{m}»"));
+                var tail = dirty
+                    ? " Несохранённые правки тоже пропадут. Закрой окно ещё раз, чтобы всё равно выйти: скачивание остановится, но уже загруженное Ollama сохранит."
+                    : " Если закрыть окно, скачивание остановится, но уже загруженное Ollama сохранит и докачает при следующей попытке. Закрой окно ещё раз, чтобы остановить загрузку, или нажми «Отменить».";
+                ShowNotice($"Идёт скачивание модели {names}.{tail}", NoticeKind.Warning);
+                return;
+            }
+
             ShowNotice("Не сохранено: нажми «Применить», «Сбросить» или закрой ещё раз, чтобы выйти без сохранения.", NoticeKind.Warning);
             return;
         }
 
-        // второе закрытие подряд - выходим без сохранения
+        // второе закрытие подряд - выходим (без сохранения; незавершённое скачивание отменится в Closed)
         _allowClose = true;
     }
 

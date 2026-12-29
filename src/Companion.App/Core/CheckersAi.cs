@@ -44,7 +44,7 @@ public static class CheckersAi
         List<CheckersMove> moves,
         int timeMs)
     {
-        timeMs = Math.Clamp(timeMs, 30, 5000);
+        timeMs = Compat.Clamp(timeMs, 30, 5000);
         var ordered = OrderMoves(board, color, moves);
         var best = ordered[0];
         var ctx = new SearchContext(timeMs);

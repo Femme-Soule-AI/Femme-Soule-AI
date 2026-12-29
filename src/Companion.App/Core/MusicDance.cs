@@ -85,7 +85,7 @@ public static class MusicDance
             }
 
             if (duration >= MinPhaseSeconds - 0.001 && duration <= MaxPhaseSeconds + 0.001)
-                return Math.Clamp(duration, MinPhaseSeconds, MaxPhaseSeconds);
+                return Compat.Clamp(duration, MinPhaseSeconds, MaxPhaseSeconds);
         }
 
         return MinPhaseSeconds + rng.NextDouble() * (MaxPhaseSeconds - MinPhaseSeconds);

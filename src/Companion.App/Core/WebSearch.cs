@@ -245,7 +245,7 @@ public static class WebSearch
     public static IReadOnlyList<Result> ParseGoogleNewsRss(string? xml, int maxResults = 5)
     {
         if (string.IsNullOrWhiteSpace(xml)) return Array.Empty<Result>();
-        maxResults = Math.Clamp(maxResults, 1, 10);
+        maxResults = Compat.Clamp(maxResults, 1, 10);
 
         var results = new List<Result>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -832,7 +832,7 @@ public static class WebSearch
     public static IReadOnlyList<Result> ParseDuckDuckGoHtml(string? html, int maxResults = 5)
     {
         if (string.IsNullOrWhiteSpace(html)) return Array.Empty<Result>();
-        maxResults = Math.Clamp(maxResults, 1, 10);
+        maxResults = Compat.Clamp(maxResults, 1, 10);
 
         var snippets = DdgSnippet.Matches(html);
         var snippetPos = 0;
@@ -880,7 +880,7 @@ public static class WebSearch
     public static IReadOnlyList<Result> ParseWikipediaJson(string? json, int maxResults = 3)
     {
         if (string.IsNullOrWhiteSpace(json)) return Array.Empty<Result>();
-        maxResults = Math.Clamp(maxResults, 1, 10);
+        maxResults = Compat.Clamp(maxResults, 1, 10);
 
         try
         {
@@ -1000,7 +1000,7 @@ public static class WebSearch
     {
         query = (query ?? "").Trim();
         if (query.Length == 0) return new Outcome(SearchStatus.Empty, Array.Empty<Result>(), "пустой запрос");
-        maxResults = Math.Clamp(maxResults, 1, 10);
+        maxResults = Compat.Clamp(maxResults, 1, 10);
 
         var errors = new List<string>();
 
@@ -1179,7 +1179,7 @@ public static class WebSearch
         {
             var url = WikipediaApi +
                       "?action=query&generator=search" +
-                      "&gsrlimit=" + Math.Clamp(maxResults, 1, 10) +
+                      "&gsrlimit=" + Compat.Clamp(maxResults, 1, 10) +
                       "&gsrsearch=" + Uri.EscapeDataString(topic) +
                       "&prop=extracts&exintro=1&explaintext=1&exsentences=2&format=json&utf8=1";
 
@@ -1254,7 +1254,7 @@ public static class WebSearch
             uri.Host.EndsWith("duckduckgo.com", StringComparison.OrdinalIgnoreCase) &&
             uri.AbsolutePath.StartsWith("/l/", StringComparison.Ordinal))
         {
-            foreach (var part in uri.Query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries))
+            foreach (var part in uri.Query.TrimStart('?').Split(new[] { '&' }, StringSplitOptions.RemoveEmptyEntries))
             {
                 if (!part.StartsWith("uddg=", StringComparison.Ordinal)) continue;
                 var value = part[5..];

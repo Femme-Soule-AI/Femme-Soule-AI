@@ -208,8 +208,8 @@ public sealed class MusicAnalyzer
             _fluxRel.Clear();
             _bpmCandidates.Clear();
             _tempoHistory.Clear();
-            Array.Clear(_magnitudes);
-            Array.Clear(_chromaSlow);
+            Array.Clear(_magnitudes, 0, _magnitudes.Length);
+            Array.Clear(_chromaSlow, 0, _chromaSlow.Length);
             _recentChroma.Clear();
             _recentFlat.Clear();
             _smoothedRms = 0;
@@ -294,10 +294,10 @@ public sealed class MusicAnalyzer
 
         FastFourierTransform.FFT(true, FftLogN, _fft);
 
-        var bassMax = Math.Clamp((int)Math.Ceiling(180.0 / _binHz), 1, FrameSize / 2 - 1);
-        var midMax = Math.Clamp((int)Math.Ceiling(2000.0 / _binHz), bassMax + 1, FrameSize / 2 - 1);
-        var highMax = Math.Clamp((int)Math.Ceiling(8000.0 / _binHz), midMax + 1, FrameSize / 2 - 1);
-        var midStart = Math.Clamp((int)Math.Ceiling(210.0 / _binHz), 1, midMax);
+        var bassMax = Compat.Clamp((int)Math.Ceiling(180.0 / _binHz), 1, FrameSize / 2 - 1);
+        var midMax = Compat.Clamp((int)Math.Ceiling(2000.0 / _binHz), bassMax + 1, FrameSize / 2 - 1);
+        var highMax = Compat.Clamp((int)Math.Ceiling(8000.0 / _binHz), midMax + 1, FrameSize / 2 - 1);
+        var midStart = Compat.Clamp((int)Math.Ceiling(210.0 / _binHz), 1, midMax);
         var chromaStart = 3; // ~65-70 Гц при 44.1-48 кГц
         var chromaMax = midMax;
 
@@ -336,7 +336,7 @@ public sealed class MusicAnalyzer
             if (b >= chromaStart && b <= chromaMax)
             {
                 var f = b * _binHz;
-                var midi = 69 + 12 * Math.Log2(f / 440.0);
+                var midi = 69 + 12 * Compat.Log2(f / 440.0);
                 var pc = ((int)Math.Round(midi) % 12 + 12) % 12;
                 curChroma[pc] += energy;
             }
@@ -522,7 +522,7 @@ public sealed class MusicAnalyzer
         }
 
         var estimatedBpm = 60.0 * _frameRate / refined;
-        var confidence = Math.Clamp(bestScore, 0, 1);
+        var confidence = Compat.Clamp(bestScore, 0, 1);
 
         if (estimatedBpm < 55 || estimatedBpm > 200 || confidence < MinEstimateConfidence)
         {
@@ -608,6 +608,6 @@ public sealed class MusicAnalyzer
     {
         if (rms <= 1e-7) return 0;
         var db = 20.0 * Math.Log10(rms);
-        return Math.Clamp((db + 40.0) / 32.0, 0, 1); // -40 дБ → 0, -8 дБ → 1
+        return Compat.Clamp((db + 40.0) / 32.0, 0, 1); // -40 дБ → 0, -8 дБ → 1
     }
 }

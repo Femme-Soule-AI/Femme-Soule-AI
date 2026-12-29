@@ -75,7 +75,7 @@ public sealed class SpeechService : IDisposable
 
         try
         {
-            var threads = Math.Clamp(Environment.ProcessorCount / 2, 2, 8);
+            var threads = Compat.Clamp(Environment.ProcessorCount / 2, 2, 8);
 
             var builder = _factory.CreateBuilder()
                 .WithLanguage("ru")
@@ -104,7 +104,7 @@ public sealed class SpeechService : IDisposable
         var result = text.Trim();
 
         foreach (var junk in new[] { "[BLANK_AUDIO]", "(silence)", "[ Silence ]", "Продолжение следует..." })
-            result = result.Replace(junk, string.Empty, StringComparison.OrdinalIgnoreCase);
+            result = Compat.ReplaceIgnoreCase(result, junk, string.Empty);
 
         result = result.Replace("  ", " ").Trim();
 

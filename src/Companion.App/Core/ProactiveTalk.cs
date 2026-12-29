@@ -324,7 +324,7 @@ public static class ProactiveTalk
     public static double DelaySeconds(Random rng, double chatterFactor)
     {
         var seconds = MinDelaySeconds + rng.NextDouble() * (MaxDelaySeconds - MinDelaySeconds);
-        return Math.Clamp(seconds * Math.Clamp(chatterFactor, 0.55, 1.8), 75, 600);
+        return Compat.Clamp(seconds * Compat.Clamp(chatterFactor, 0.55, 1.8), 75, 600);
     }
 
     /// <summary>Реплики под активное приложение (пусто, если приложение незнакомо или контекст выключен).</summary>

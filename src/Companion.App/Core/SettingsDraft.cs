@@ -169,7 +169,7 @@ public static class SettingsCatalog
     public static IReadOnlyList<SettingsSearchEntry> Search(string? query)
     {
         var words = (query ?? "")
-            .Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Split(new[] { ' ', '\t', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)
             .Select(Normalize)
             .Where(w => w.Length > 0)
             .Distinct()
@@ -236,9 +236,9 @@ public sealed class SettingsDraft
         Values.SpeechModel = (Values.SpeechModel ?? "").Trim();
         Values.MemoryDbPath = (Values.MemoryDbPath ?? "").Trim();
         Values.MicrophoneDevice = (Values.MicrophoneDevice ?? "").Trim();
-        Values.Temperature = Math.Round(Math.Clamp(Values.Temperature, 0, 2), 2);
-        Values.MaxTokens = Math.Clamp(Values.MaxTokens, 64, 4096);
-        Values.SpriteScale = Math.Round(Math.Clamp(Values.SpriteScale, 0.3, 2.0), 2);
+        Values.Temperature = Math.Round(Compat.Clamp(Values.Temperature, 0, 2), 2);
+        Values.MaxTokens = Compat.Clamp(Values.MaxTokens, 64, 4096);
+        Values.SpriteScale = Math.Round(Compat.Clamp(Values.SpriteScale, 0.3, 2.0), 2);
         // SystemPrompt не обрезаем: авторские отступы и переносы важны, проверяем только пустоту.
 
         // голосовой запуск: чистим пробелы и кавычки, пустые строки выбрасываем
