@@ -2,6 +2,9 @@ name: build-whisper-runtime
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - win8-sse2-runtime
 
 permissions:
   contents: read
