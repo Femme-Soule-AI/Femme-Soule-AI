@@ -20,6 +20,9 @@ notes.txt
 src/Companion.App/assets/speech/*.bin
 *.part
 
+# Готовый установщик (собирается scripts/build-release.ps1)
+dist/
+
 # Резервные копии и мусор редакторов
 *.bak
 *.tmp

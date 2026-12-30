@@ -12,7 +12,7 @@ public partial class App : Application
         base.OnStartup(e);
 
         // второй экземпляр не нужен: два окна, два микрофона, две модели в памяти
-        _single = new Mutex(true, @"Local\Companion.Desktop.Single", out var isFirst);
+        _single = new Mutex(true, @"Local\FemmeSouleAI.Desktop.Single", out var isFirst);
 
         if (!isFirst)
         {

@@ -10,20 +10,25 @@ namespace Companion.Core;
 public static class Autostart
 {
     private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
-    private const string ValueName = "DesktopCompanion";
+    private const string ValueName = "FemmeSouleAI";
+    private const string LegacyValueName = "DesktopCompanion";
 
     public static bool IsEnabled()
     {
         try
         {
             using var key = Registry.CurrentUser.OpenSubKey(RunKey);
-            return key?.GetValue(ValueName) is string value && value.Length > 0;
+            if (key is null) return false;
+            return HasValue(key, ValueName) || HasValue(key, LegacyValueName);
         }
         catch
         {
             return false;
         }
     }
+
+    private static bool HasValue(RegistryKey key, string name) =>
+        key.GetValue(name) is string value && value.Length > 0;
 
     public static void Set(bool enabled)
     {
@@ -33,9 +38,15 @@ public static class Autostart
             if (key is null) return;
 
             if (enabled)
+            {
                 key.SetValue(ValueName, $"\"{ExecutablePath()}\"");
+                key.DeleteValue(LegacyValueName, throwOnMissingValue: false);
+            }
             else
+            {
                 key.DeleteValue(ValueName, throwOnMissingValue: false);
+                key.DeleteValue(LegacyValueName, throwOnMissingValue: false);
+            }
         }
         catch (Exception ex)
         {
@@ -48,7 +59,7 @@ public static class Autostart
         var exe = Compat.ProcessPath;
 
         if (string.IsNullOrEmpty(exe) || !exe.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
-            exe = Path.Combine(AppContext.BaseDirectory, "Companion.exe");
+            exe = Path.Combine(AppContext.BaseDirectory, "FemmeSouleAI.exe");
 
         return exe;
     }

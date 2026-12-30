@@ -1,0 +1,139 @@
+name: release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Версия релиза без v, например 1.0.0"
+        required: true
+        default: "1.0.0"
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Run core tests
+        run: dotnet run --project tests/Companion.CoreTests/Companion.CoreTests.csproj -c Release
+
+      - name: Prepare version
+        id: ver
+        shell: pwsh
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          if ($env:REF_TYPE -eq "tag") {
+            $version = $env:REF_NAME -replace '^[vV]', ''
+          } else {
+            $version = $env:INPUT_VERSION
+          }
+          $version = $version.Trim()
+          if ($version -notmatch '^\d+(\.\d+){1,3}$') {
+            throw "Версия должна быть числом вида 1.0.0 (получено: '$version')."
+          }
+          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "tag=v$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          Write-Host "Версия релиза: $version"
+
+      - name: Install Inno Setup 7.1.1
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $setup = Join-Path $env:RUNNER_TEMP "innosetup-7.1.1-x64.exe"
+          $dir = Join-Path $env:RUNNER_TEMP "InnoSetup7"
+          $url = "https://github.com/jrsoftware/issrc/releases/download/is-7_1_1/innosetup-7.1.1-x64.exe"
+          Invoke-WebRequest -Uri $url -OutFile $setup -UseBasicParsing
+          $p = Start-Process -FilePath $setup -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CURRENTUSER", "/DIR=$dir" -Wait -PassThru
+          if ($p.ExitCode -ne 0) {
+            throw "Установка Inno Setup завершилась с кодом $($p.ExitCode)."
+          }
+          if (-not (Test-Path -LiteralPath (Join-Path $dir "ISCC.exe"))) {
+            throw "ISCC.exe не найден в $dir."
+          }
+
+      - name: Build installer
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $iscc = Join-Path $env:RUNNER_TEMP "InnoSetup7\ISCC.exe"
+          & .\scripts\build-release.ps1 -Version "${{ steps.ver.outputs.version }}" -OutputDir dist -RepoUrl "https://github.com/${{ github.repository }}" -Iscc $iscc
+          if ($LASTEXITCODE -ne 0) {
+            throw "Сборка установщика завершилась с кодом $LASTEXITCODE."
+          }
+          if (-not (Test-Path -LiteralPath "dist\FemmeSoule-Setup.exe")) {
+            throw "Установщик dist\FemmeSoule-Setup.exe не создан."
+          }
+          if (-not (Test-Path -LiteralPath "dist\FemmeSoule-Setup.exe.sha256")) {
+            throw "Файл контрольной суммы dist\FemmeSoule-Setup.exe.sha256 не создан."
+          }
+
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: FemmeSoule-Setup-${{ steps.ver.outputs.version }}
+          path: |
+            dist/FemmeSoule-Setup.exe
+            dist/FemmeSoule-Setup.exe.sha256
+          if-no-files-found: error
+
+      - name: Publish GitHub release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $version = "${{ steps.ver.outputs.version }}"
+          $tag = "${{ steps.ver.outputs.tag }}"
+          $notes = Join-Path $env:RUNNER_TEMP "release-notes.md"
+          $markdown = @"
+          ## Femme Soule AI $version
+
+          Универсальный установщик для Windows 8, 8.1, 10 и 11 (64-бит). Один файл сам выбирает нужную сборку:
+          на Windows 10 2004+ и Windows 11 ставится самодостаточная .NET 8, на Windows 8 / 8.1 и старых сборках Windows 10 - сборка под .NET Framework 4.6.2.
+
+          ### Что внутри
+          - Приложение Femme Soule AI, озвучка и модель распознавания речи Whisper - скачивать их не нужно.
+          - Языковые модели (qwen и другие) в установщик не входят и не скачиваются: выберите и скачайте нужную модель в окне настроек приложения (правый клик по Фам > «Настройки»).
+          - Установка идёт без прав администратора, в папку пользователя. При удалении настройки, память и заметки сохраняются.
+          - На Windows 10 2004+ и Windows 11 в мастере есть галочка «Установить Ollama (около 2 ГБ)» - движок локальных языковых моделей. На Windows 8 / 8.1 Ollama не работает, там галочки нет.
+
+          ### Установка
+          1. Скачайте `FemmeSoule-Setup.exe` и запустите. Сверьте SHA-256 с файлом `FemmeSoule-Setup.exe.sha256`, если нужно.
+          2. Если Windows покажет синее окно SmartScreen («Система Windows защитила ваш компьютер»), нажмите «Подробнее», затем «Выполнить в любом случае».
+          3. На Windows 8 / 8.1 нужен .NET Framework 4.6.2 или новее. Если его нет, установщик покажет сообщение и предложит открыть официальную страницу загрузки Microsoft.
+          4. Пройдите мастер: при желании отметьте ярлык на рабочем столе и Ollama, дождитесь установки и нажмите «Завершить».
+
+          ### Первый запуск
+          Приложение появится в меню «Пуск» и (если отмечено) на рабочем столе. Языковую модель скачайте в настройках: правый клик по персонажу > «Настройки» > «Модель и сервер».
+          "@
+          $markdown | Set-Content -LiteralPath $notes -Encoding UTF8
+
+          gh release view $tag --repo "${{ github.repository }}" *> $null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create $tag --repo "${{ github.repository }}" --title "Femme Soule AI $version" --notes-file $notes --target "$env:GITHUB_SHA"
+            if ($LASTEXITCODE -ne 0) { throw "Не удалось создать релиз $tag." }
+          } else {
+            gh release edit $tag --repo "${{ github.repository }}" --title "Femme Soule AI $version" --notes-file $notes
+            if ($LASTEXITCODE -ne 0) { throw "Не удалось обновить описание релиза $tag." }
+          }
+
+          gh release upload $tag --repo "${{ github.repository }}" "dist\FemmeSoule-Setup.exe" "dist\FemmeSoule-Setup.exe.sha256" --clobber
+          if ($LASTEXITCODE -ne 0) { throw "Не удалось загрузить файлы в релиз $tag." }
+
+          gh release view $tag --repo "${{ github.repository }}" --json url --jq ".url"

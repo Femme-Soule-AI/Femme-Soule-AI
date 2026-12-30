@@ -1,4 +1,4 @@
-# Femme Soule Companion
+# Femme Soule AI
 
 Локальный визуальный ассистент для рабочего стола Windows: анимированная Фам Суль (Femme Soule)
 поверх всех окон, русская речь, короткие ответы в характере персонажа, озвучка фразами из игры,
@@ -7,7 +7,7 @@
 
 Проект работает полностью локально: по умолчанию языковая модель - [Ollama](https://ollama.com)
 (`qwen2.5:3b-instruct`), распознавание речи - Whisper через `Whisper.net`. Интернет нужен для
-установки, скачивания модели Whisper, погоды за окном (`wttr.in`) и поиска информации по просьбе,
+установки Ollama по желанию (галочка в мастере), скачивания языковых моделей, погоды за окном (`wttr.in`) и поиска информации по просьбе,
 на фактические вопросы или после честного «не знаю» (DuckDuckGo, Википедия, Google News,
 Open-Meteo, открытый API курсов валют) - поиск отключается тумблером «Искать в интернете» в окне настроек (раздел «Экран и интернет»).
 Ещё YouTube нужен для случайного обзора алкоголя по команде «включи видео на ютубе» без названия.
@@ -15,6 +15,32 @@ Open-Meteo, открытый API курсов валют) - поиск откл�
 
 > Фанатский проект по игре **Drunken Goddess Reflux / PUKEY GODDESS SHOT TRICK**.
 > Права на игровые ассеты принадлежат их правообладателям - подробности в [NOTICE.md](NOTICE.md).
+
+## Установка для пользователей
+
+Готовый установщик лежит в разделе [Releases](../../releases): `FemmeSoule-Setup.exe` и
+`FemmeSoule-Setup.exe.sha256` (контрольная сумма SHA-256). Один установщик подходит для Windows 8,
+8.1, 10 и 11 (x64) и сам выбирает нужную сборку по версии системы.
+
+- **Windows 10 2004+ и Windows 11** - самодостаточная сборка .NET 8, ничего доустанавливать не нужно.
+- **Windows 8 / 8.1 и старые сборки Windows 10** - сборка под .NET Framework 4.6.2. Если его нет
+  (или он старше 4.6.2), установщик покажет понятное сообщение и предложит открыть официальную
+  страницу загрузки Microsoft; установите .NET Framework 4.6.2 и запустите установщик снова.
+- **SmartScreen.** Установщик не подписан сертификатом, поэтому Windows может показать синее окно
+  «Система Windows защитила ваш компьютер». Нажмите «Подробнее», затем «Выполнить в любом случае».
+  При желании сверьте SHA-256 файла с `FemmeSoule-Setup.exe.sha256`.
+- **Без прав администратора.** Приложение ставится для текущего пользователя в
+  `%LOCALAPPDATA%\Programs\FemmeSouleAI`, ярлыки - в меню «Пуск» и (по галочке) на рабочем столе.
+  При удалении настройки, память и заметки в папке установки сохраняются.
+- **Что внутри.** Приложение, ассеты персонажа, озвучка и модель распознавания речи Whisper - она
+  уже в установщике. Языковые модели (`qwen` и другие) в установщик не входят и не скачиваются:
+  выберите и скачайте нужную модель в окне настроек (правый клик по Фам > «Настройки» >
+  «Модель и сервер», для зрячей - «Экран и интернет»).
+- **Ollama.** На Windows 10 2004+ и Windows 11 в мастере есть галочка «Установить Ollama (около
+  2 ГБ)» - установщик скачает её с официального сайта и тихо установит; если Ollama уже стоит,
+  галочки нет. На Windows 8 / 8.1 Ollama не работает, там галочка не показывается. Если загрузка
+  не удалась, установка продолжится без Ollama, а её можно поставить позже вручную с сайта
+  ollama.com.
 
 ## Возможности
 
@@ -145,12 +171,29 @@ cd femme-soule-companion
 powershell -ExecutionPolicy Bypass -File scripts\download-whisper-model.ps1
 
 dotnet build src\Companion.App\Companion.App.csproj -c Release
-.\src\Companion.App\bin\Release\net8.0-windows\Companion.exe
+.\src\Companion.App\bin\Release\net8.0-windows\FemmeSouleAI.exe
 
 # для Windows 8 / 8.1 - сборка под .NET Framework 4.6.2 (соберётся в bin\Release\net462\)
 dotnet build src\Companion.App\Companion.App.csproj -c Release -f net462
-.\src\Companion.App\bin\Release\net462\Companion.exe
+.\src\Companion.App\bin\Release\net462\FemmeSouleAI.exe
 ```
+
+Собрать установщик для пользователей (Windows 8 - 11, x64):
+
+```powershell
+# один раз: Inno Setup 7 (ISCC.exe) с https://jrsoftware.org/isdl.php
+powershell -ExecutionPolicy Bypass -File scripts\build-release.ps1 -Version 1.0.0 `
+  -RepoUrl https://github.com/<владелец>/<репозиторий> `
+  -Iscc "$env:LOCALAPPDATA\Programs\Inno Setup 7\ISCC.exe"
+```
+
+Скрипт сам скачает и проверит модель Whisper, соберёт `net8` (self-contained, `win-x64`) и `net462`,
+сложит общие ассеты один раз, скомпилирует `installer\FemmeSoule.iss` и положит в `dist\`
+`FemmeSoule-Setup.exe` и `FemmeSoule-Setup.exe.sha256`. В установщик не попадают `settings.json`,
+журналы, `*.pdb`, лишние `runtimes` и языковые модели. Выпуск релиза на GitHub - workflow
+`.github/workflows/release.yml`: пуш тега `v*` (например, `v1.0.0`) или ручной запуск с указанием
+версии; он прогоняет `Companion.CoreTests`, собирает установщик и прикладывает его вместе с
+`.sha256` к релизу.
 
 ### Windows 8 и 8.1
 
@@ -179,7 +222,7 @@ Windows 11, вывод `bin\Release\net8.0-windows\`) и `net462` (.NET Framewor
   открылась, микрофон найден, зрячая модель прогрета; полный `coretest` из 615 проверок прошёл
   под .NET Framework 4.6.2); на настоящей Windows 8 / 8.1 запуск не проверялся.
 
-При первом запуске рядом с `Companion.exe` появятся:
+При первом запуске рядом с `FemmeSouleAI.exe` появятся:
 
 - `settings.json` - настройки (создаётся автоматически, можно править вручную;
   в окне настроек есть кнопка «Открыть settings.json»);
@@ -368,7 +411,7 @@ Cyberpunk 2077): тёмная палитра, сайдбар с группами
 
 ### Файл settings.json
 
-`settings.json` лежит рядом с `Companion.exe`. Ключи читаются без учёта регистра; при сохранении
+`settings.json` лежит рядом с `FemmeSouleAI.exe`. Ключи читаются без учёта регистра; при сохранении
 приложение записывает их в PascalCase. Окно настроек - единственное место для переключателей
 и пишет те же поля, что и `settings.json`; вручную файл править по-прежнему можно (ручные
 правки применятся после перезапуска).
@@ -496,6 +539,15 @@ Cyberpunk 2077): тёмная палитра, сайдбар с группами
 - `SpriteTool` - нарезает кадры персонажа из GIF-превью и собирает `manifest.json`.
 - `SpeechProbe` - проверка распознавания речи на WAV-файле без микрофона.
 
+Установщик:
+
+- `installer/FemmeSoule.iss` - скрипт Inno Setup 7: один `FemmeSoule-Setup.exe` для Windows 8 - 11
+  (x64), выбор сборки `net8` или `net462` по версии Windows, ярлыки, удаление без потери данных,
+  галочка Ollama (только Windows 10 2004+ и если Ollama ещё не установлена). Картинки мастера -
+  `installer/wizard-image.png` и `installer/wizard-small.png`, иконка - `assets/icon.ico`.
+- `scripts/build-release.ps1` - сборка релизного установщика и файла `FemmeSoule-Setup.exe.sha256`.
+- `.github/workflows/release.yml` - выпуск релиза по тегу `v*` или вручную (`workflow_dispatch`).
+
 ## Ассеты
 
 - `src/Companion.App/assets/character/` - кадры персонажа (PNG) и `manifest.json` с ролями.
@@ -503,7 +555,8 @@ Cyberpunk 2077): тёмная палитра, сайдбар с группами
   оригиналами и русскими переводами для облачка, пример карты `barks.example.json`.
 - `src/Companion.App/assets/speech/ggml-small-q5_1.bin` - модель Whisper (~181 МБ).
   **Не входит в репозиторий** из-за ограничения GitHub на размер файла (100 МБ); скачивается
-  скриптом `scripts/download-whisper-model.ps1`.
+  скриптом `scripts/download-whisper-model.ps1` и кладётся в установщик.
+- `src/Companion.App/assets/icon.ico` - иконка приложения и установщика (из кадра персонажа).
 
 Если удалить `assets/character`, приложение покажет простую нарисованную заглушку; без
 `assets/barks` оно работает молча. Ассеты игры предназначены для личного некоммерческого

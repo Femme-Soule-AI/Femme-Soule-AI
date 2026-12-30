@@ -17,7 +17,7 @@ public static class OllamaLauncher
     /// Полный путь к ollama.exe из настройки (файл или папка с ним) либо найденный в PATH.
     /// null - не нашли. Другие исполняемые файлы не принимаются.
     /// </summary>
-    public static string? FindExecutable(string? configuredPath)
+    public static string? FindExecutable(string? configuredPath, bool checkDefaultLocations = true)
     {
         var configured = (configuredPath ?? "").Trim().Trim('"');
         if (configured.Length > 0)
@@ -55,6 +55,27 @@ public static class OllamaLauncher
             catch
             {
                 // пропускаем битые записи PATH
+            }
+        }
+
+        if (!checkDefaultLocations) return null;
+
+        // только что установленная Ollama может ещё не попасть в PATH уже запущенного приложения
+        var defaults = new[]
+        {
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "Ollama", "ollama.exe"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Ollama", "ollama.exe"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "Ollama", "ollama.exe")
+        };
+        foreach (var candidate in defaults)
+        {
+            try
+            {
+                if (candidate.Length > 0 && File.Exists(candidate)) return Path.GetFullPath(candidate);
+            }
+            catch
+            {
+                // StandardFolder может вернуть пустой путь - пропускаем
             }
         }
 

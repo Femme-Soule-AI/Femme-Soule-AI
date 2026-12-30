@@ -56,7 +56,7 @@ public static class WebSearch
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36";
 
     // Википедия просит описательный UA с контактом/названием приложения
-    private const string WikipediaUserAgent = "FemmeSouleCompanion/1.0 (local desktop assistant)";
+    private const string WikipediaUserAgent = "FemmeSouleAI/1.0 (local desktop assistant)";
 
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(10) };
 
