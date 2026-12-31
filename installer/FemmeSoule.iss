@@ -14,7 +14,7 @@
 #define AppId "{{FBAE7877-126C-444C-8EFC-DAA0C32486BA}"
 
 #ifndef AppVersion
-  #define AppVersion "1.0.1"
+  #define AppVersion "1.0.2"
 #endif
 #ifndef StageDir
   #define StageDir "..\dist\stage"

@@ -182,7 +182,7 @@ dotnet build src\Companion.App\Companion.App.csproj -c Release -f net462
 
 ```powershell
 # один раз: Inno Setup 7 (ISCC.exe) с https://jrsoftware.org/isdl.php
-powershell -ExecutionPolicy Bypass -File scripts\build-release.ps1 -Version 1.0.1 `
+powershell -ExecutionPolicy Bypass -File scripts\build-release.ps1 -Version 1.0.2 `
   -RepoUrl https://github.com/<владелец>/<репозиторий> `
   -Iscc "$env:LOCALAPPDATA\Programs\Inno Setup 7\ISCC.exe"
 ```
@@ -191,7 +191,7 @@ powershell -ExecutionPolicy Bypass -File scripts\build-release.ps1 -Version 1.0.
 сложит общие ассеты один раз, скомпилирует `installer\FemmeSoule.iss` и положит в `dist\`
 `FemmeSoule-Setup.exe` и `FemmeSoule-Setup.exe.sha256`. В установщик не попадают `settings.json`,
 журналы, `*.pdb`, лишние `runtimes` и языковые модели. Выпуск релиза на GitHub - workflow
-`.github/workflows/release.yml`: пуш тега `v*` (например, `v1.0.1`) или ручной запуск с указанием
+`.github/workflows/release.yml`: пуш тега `v*` (например, `v1.0.2`) или ручной запуск с указанием
 версии; он прогоняет `Companion.CoreTests`, собирает установщик и прикладывает его вместе с
 `.sha256` к релизу.
 
@@ -225,9 +225,16 @@ Windows 11, вывод `bin\Release\net8.0-windows\`) и `net462` (.NET Framewor
   SSE2-рантайм. Какой именно загрузился, видно в `state.log`: `речь: Whisper готова (рантайм Cpu)`
   или `CpuNoAvx`. Пересобрать SSE2-рантайм: `scripts\build-whisper-runtime.ps1` или workflow
   `.github\workflows\build-whisper-runtime.yml`.
+- **Путь с русскими буквами**: Whisper.net передаёт путь к модели в native-код в ANSI-кодировке
+  (CP1251 на русской Windows), а whisper.cpp ждёт UTF-8, поэтому на пути вида
+  `C:\Users\Имя\AppData\Local\Programs\FemmeSouleAI\...` загрузка модели падала с
+  `External component has thrown an exception`. Теперь `SpeechService` для не-ASCII пути берёт
+  короткое DOS-имя 8.3 (`GetShortPathNameW`), а если оно не создано - грузит модель из памяти
+  (`WhisperFactory.FromBuffer`).
 - Нативной библиотеке Whisper на Windows 8 может понадобиться обновление UCRT (KB2999226).
 - Сборка `net462` проверена на Windows 10 19045 (собирается, запускается: память SQLite
   открылась, микрофон найден, зрячая модель прогрета, Whisper загрузился через SSE2-рантайм;
+  запуск из папки с кириллицей в пути тоже проверен - Whisper грузится и в `net462`, и в `net8`;
   полный `coretest` из 615 проверок прошёл под .NET Framework 4.6.2); на настоящей Windows 8 / 8.1
   запуск не проверялся.
 

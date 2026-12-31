@@ -1,4 +1,5 @@
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Text;
 using Whisper.net;
 using Whisper.net.LibraryLoader;
@@ -46,7 +47,7 @@ public sealed class SpeechService : IDisposable
 
             var path = _modelPath;
 
-            _factory = await Task.Run(() => WhisperFactory.FromPath(path)).ConfigureAwait(false);
+            _factory = await Task.Run(() => LoadFactory(path)).ConfigureAwait(false);
             Error = null;
             return true;
         }
@@ -101,6 +102,56 @@ public sealed class SpeechService : IDisposable
             _gate.Release();
         }
     }
+
+    /// <summary>
+    /// Whisper.net передаёт путь к модели в native-код в ANSI-кодировке (CP1251 на русской Windows),
+    /// а whisper.cpp ждёт UTF-8. На пути с кириллицей (C:\Users\Имя\...) native-загрузчик падает
+    /// с SEHException «External component has thrown an exception». Поэтому для не-ASCII пути берём
+    /// короткое DOS-имя 8.3 (только ASCII), а если оно не создано - грузим модель из памяти.
+    /// </summary>
+    private static WhisperFactory LoadFactory(string path)
+    {
+        if (IsAscii(path)) return WhisperFactory.FromPath(path);
+
+        var shortPath = GetShortPathName(path);
+        if (!string.IsNullOrEmpty(shortPath) && IsAscii(shortPath) && File.Exists(shortPath))
+            return WhisperFactory.FromPath(shortPath);
+
+        return WhisperFactory.FromBuffer(File.ReadAllBytes(path));
+    }
+
+    private static bool IsAscii(string text)
+    {
+        foreach (var c in text)
+        {
+            if (c > 0x7F) return false;
+        }
+        return true;
+    }
+
+    private static string? GetShortPathName(string path)
+    {
+        try
+        {
+            var buffer = new StringBuilder(260);
+            var length = GetShortPathNameW(path, buffer, (uint)buffer.Capacity);
+            if (length == 0) return null;
+            if (length >= buffer.Capacity)
+            {
+                buffer = new StringBuilder((int)length + 1);
+                length = GetShortPathNameW(path, buffer, (uint)buffer.Capacity);
+                if (length == 0 || length >= buffer.Capacity) return null;
+            }
+            return buffer.ToString();
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern uint GetShortPathNameW(string lpszLongPath, StringBuilder lpszShortPath, uint cchBuffer);
 
     /// <summary>Убирает служебные метки вроде [BLANK_AUDIO] и лишние пробелы.</summary>
     private static string Clean(string text)

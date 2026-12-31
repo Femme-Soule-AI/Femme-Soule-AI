@@ -33,11 +33,11 @@
     Конфигурация сборки приложения. По умолчанию Release.
 
 .EXAMPLE
-    powershell -ExecutionPolicy Bypass -File scripts\build-release.ps1 -Version 1.0.1
+    powershell -ExecutionPolicy Bypass -File scripts\build-release.ps1 -Version 1.0.2
 #>
 [CmdletBinding()]
 param(
-    [string]$Version = "1.0.1",
+    [string]$Version = "1.0.2",
     [string]$OutputDir,
     [string]$RepoUrl = "",
     [string]$Iscc,
