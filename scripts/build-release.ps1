@@ -33,11 +33,11 @@
     Конфигурация сборки приложения. По умолчанию Release.
 
 .EXAMPLE
-    powershell -ExecutionPolicy Bypass -File scripts\build-release.ps1 -Version 1.0.0
+    powershell -ExecutionPolicy Bypass -File scripts\build-release.ps1 -Version 1.0.1
 #>
 [CmdletBinding()]
 param(
-    [string]$Version = "1.0.0",
+    [string]$Version = "1.0.1",
     [string]$OutputDir,
     [string]$RepoUrl = "",
     [string]$Iscc,
@@ -208,9 +208,18 @@ try {
         }
         $runtimesDir = Join-Path $variant "runtimes"
         if (Test-Path -LiteralPath $runtimesDir -PathType Container) {
+            # net8: AVX/AVX2-рантайм (win-x64) и запасной SSE2-рантайм (noavx\win-x64);
+            # net462: только SSE2-рантайм, иначе на старом процессоре загрузится AVX-сборка.
+            $allowedRuntimeDirs = if ($variant -eq $net8Dir) { @("win-x64", "noavx") } else { @("noavx") }
             Get-ChildItem -LiteralPath $runtimesDir -Directory |
-                Where-Object { $_.Name -ne "win-x64" } |
+                Where-Object { $_.Name -notin $allowedRuntimeDirs } |
                 Remove-Item -Recurse -Force
+            $noAvxDir = Join-Path $runtimesDir "noavx"
+            if (Test-Path -LiteralPath $noAvxDir -PathType Container) {
+                Get-ChildItem -LiteralPath $noAvxDir -Directory |
+                    Where-Object { $_.Name -ne "win-x64" } |
+                    Remove-Item -Recurse -Force
+            }
         }
     }
 
@@ -253,11 +262,15 @@ try {
         (Join-Path $net8Dir "FemmeSouleAI.dll"),
         (Join-Path $net8Dir "coreclr.dll"),
         (Join-Path $net8Dir "FemmeSouleAI.runtimeconfig.json"),
+        (Join-Path $net8Dir "runtimes\win-x64\ggml-cpu-whisper.dll"),
         (Join-Path $net8Dir "runtimes\win-x64\whisper.dll"),
+        (Join-Path $net8Dir "runtimes\noavx\win-x64\ggml-cpu-whisper.dll"),
+        (Join-Path $net8Dir "runtimes\noavx\win-x64\whisper.dll"),
         (Join-Path $net462Dir "FemmeSouleAI.exe"),
         (Join-Path $net462Dir "FemmeSouleAI.exe.config"),
         (Join-Path $net462Dir "e_sqlite3.dll"),
-        (Join-Path $net462Dir "runtimes\win-x64\whisper.dll"),
+        (Join-Path $net462Dir "runtimes\noavx\win-x64\ggml-cpu-whisper.dll"),
+        (Join-Path $net462Dir "runtimes\noavx\win-x64\whisper.dll"),
         (Join-Path $assetsDir "character\manifest.json"),
         (Join-Path $assetsDir "barks\chatter.json")
     )
@@ -265,6 +278,13 @@ try {
         if (-not (Test-Path -LiteralPath $file -PathType Leaf)) {
             throw "В staging не хватает файла: $file"
         }
+    }
+
+    # В сборке для Windows 8 / .NET Framework 4.6.2 не должно быть AVX-рантайма Whisper:
+    # на старом процессоре его загрузка снова приведёт к падению в ggml-cpu-whisper.dll.
+    $net462AvxRuntime = Join-Path $net462Dir "runtimes\win-x64"
+    if (Test-Path -LiteralPath $net462AvxRuntime) {
+        throw "В сборке net462 найден лишний AVX-рантайм Whisper: $net462AvxRuntime"
     }
 
     $net8Size = (Get-ChildItem -LiteralPath $net8Dir -Recurse -File | Measure-Object Length -Sum).Sum

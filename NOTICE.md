@@ -23,6 +23,13 @@ SHOT TRICK**. Права на персонажа, кадры анимации и
   `scripts/download-whisper-model.ps1` с Hugging Face (`ggerganov/whisper.cpp`) и в репозитории
   не хранится.
 
+## Нативный рантайм Whisper для старых процессоров
+
+- `src/Companion.App/native/whisper-win-x64-sse2/` - четыре DLL из `whisper.cpp` 1.7.3 (MIT),
+  собранные с `/arch:SSE2` без AVX/AVX2/FMA/F16C и SSE4.2 для `net462` и как запасной рантайм
+  для `net8`. Подробности и контрольные суммы - в `README.md` рядом с DLL; скрипт сборки -
+  `scripts/build-whisper-runtime.ps1`.
+
 ## Пакеты .NET
 
 Проект использует NuGet-пакеты, распространяемые по своим лицензиям:

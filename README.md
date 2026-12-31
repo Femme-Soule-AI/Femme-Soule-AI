@@ -182,7 +182,7 @@ dotnet build src\Companion.App\Companion.App.csproj -c Release -f net462
 
 ```powershell
 # один раз: Inno Setup 7 (ISCC.exe) с https://jrsoftware.org/isdl.php
-powershell -ExecutionPolicy Bypass -File scripts\build-release.ps1 -Version 1.0.0 `
+powershell -ExecutionPolicy Bypass -File scripts\build-release.ps1 -Version 1.0.1 `
   -RepoUrl https://github.com/<владелец>/<репозиторий> `
   -Iscc "$env:LOCALAPPDATA\Programs\Inno Setup 7\ISCC.exe"
 ```
@@ -191,7 +191,7 @@ powershell -ExecutionPolicy Bypass -File scripts\build-release.ps1 -Version 1.0.
 сложит общие ассеты один раз, скомпилирует `installer\FemmeSoule.iss` и положит в `dist\`
 `FemmeSoule-Setup.exe` и `FemmeSoule-Setup.exe.sha256`. В установщик не попадают `settings.json`,
 журналы, `*.pdb`, лишние `runtimes` и языковые модели. Выпуск релиза на GitHub - workflow
-`.github/workflows/release.yml`: пуш тега `v*` (например, `v1.0.0`) или ручной запуск с указанием
+`.github/workflows/release.yml`: пуш тега `v*` (например, `v1.0.1`) или ручной запуск с указанием
 версии; он прогоняет `Companion.CoreTests`, собирает установщик и прикладывает его вместе с
 `.sha256` к релизу.
 
@@ -217,10 +217,19 @@ Windows 11, вывод `bin\Release\net8.0-windows\`) и `net462` (.NET Framewor
 - **Медиа-центра Windows (GSMTC) в Windows 8 нет**: в `net462`-сборке `MediaSessionWatcher` и
   `SystemComputerHost.MediaAsync` - заглушки, поэтому нет названия трека и команд
   паузы/переключения через медиа-центр.
+- **Whisper на старых процессорах**: штатный `Whisper.net.Runtime` требует AVX/AVX2/FMA/F16C, а
+  `Whisper.net.Runtime.NoAvx` всё равно собирается с SSE4.2. Поэтому для `net462` в
+  `src\Companion.App\native\whisper-win-x64-sse2` лежит собственный SSE2-рантайм Whisper (без AVX,
+  AVX2, FMA, F16C и SSE4.2) - он работает на любом x64-процессоре, включая Core 2 и Phenom II.
+  В `net8` на процессорах с AVX/AVX2/FMA берётся штатный быстрый рантайм, а на остальных - тот же
+  SSE2-рантайм. Какой именно загрузился, видно в `state.log`: `речь: Whisper готова (рантайм Cpu)`
+  или `CpuNoAvx`. Пересобрать SSE2-рантайм: `scripts\build-whisper-runtime.ps1` или workflow
+  `.github\workflows\build-whisper-runtime.yml`.
 - Нативной библиотеке Whisper на Windows 8 может понадобиться обновление UCRT (KB2999226).
 - Сборка `net462` проверена на Windows 10 19045 (собирается, запускается: память SQLite
-  открылась, микрофон найден, зрячая модель прогрета; полный `coretest` из 615 проверок прошёл
-  под .NET Framework 4.6.2); на настоящей Windows 8 / 8.1 запуск не проверялся.
+  открылась, микрофон найден, зрячая модель прогрета, Whisper загрузился через SSE2-рантайм;
+  полный `coretest` из 615 проверок прошёл под .NET Framework 4.6.2); на настоящей Windows 8 / 8.1
+  запуск не проверялся.
 
 При первом запуске рядом с `FemmeSouleAI.exe` появятся:
 
@@ -546,7 +555,10 @@ Cyberpunk 2077): тёмная палитра, сайдбар с группами
   галочка Ollama (только Windows 10 2004+ и если Ollama ещё не установлена). Картинки мастера -
   `installer/wizard-image.png` и `installer/wizard-small.png`, иконка - `assets/icon.ico`.
 - `scripts/build-release.ps1` - сборка релизного установщика и файла `FemmeSoule-Setup.exe.sha256`.
+- `scripts/build-whisper-runtime.ps1` - сборка SSE2-рантайма Whisper для старых x64-процессоров
+  (результат лежит в `src/Companion.App/native/whisper-win-x64-sse2`).
 - `.github/workflows/release.yml` - выпуск релиза по тегу `v*` или вручную (`workflow_dispatch`).
+- `.github/workflows/build-whisper-runtime.yml` - ручная пересборка SSE2-рантайма Whisper в CI.
 
 ## Ассеты
 

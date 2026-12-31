@@ -1,6 +1,7 @@
 using System.IO;
 using System.Text;
 using Whisper.net;
+using Whisper.net.LibraryLoader;
 
 namespace Companion.Core;
 
@@ -18,6 +19,9 @@ public sealed class SpeechService : IDisposable
     public SpeechService(string modelPath) => _modelPath = modelPath;
 
     public bool IsReady => _factory is not null;
+
+    /// <summary>Какой нативный рантайм Whisper загружен: Cpu (AVX2) или CpuNoAvx (SSE2).</summary>
+    public string RuntimeName => RuntimeOptions.LoadedLibrary?.ToString() ?? "?";
 
     /// <summary>Последняя ошибка инициализации - показывается в облачке.</summary>
     public string? Error { get; private set; }

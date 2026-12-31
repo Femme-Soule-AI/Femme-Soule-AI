@@ -270,7 +270,7 @@ public partial class MainWindow : Window
             ShowBubble("Ассетов нет - показываю заглушку. Правый клик → «Написать».");
 
         // модель грузим сразу: иначе первая фраза будет ждать несколько секунд
-        _ = _speech.PrepareAsync();
+        _ = PrepareSpeechAsync();
 
         // при запуске поднимаем локальную Ollama, если её сервер ещё не отвечает, а затем прогреваем
         // зрячую модель: тогда первый взгляд на экран отвечает за секунды, а не ждёт загрузки модели
@@ -2204,6 +2204,15 @@ public partial class MainWindow : Window
         var available = await OllamaLauncher.EnsureRunningAsync(_llm, _settings, StateLog);
         if (available && _settings.ScreenVision && !string.IsNullOrWhiteSpace(_settings.VisionModel))
             await StartVisionPreload();
+    }
+
+    /// <summary>Готовит Whisper в фоне и пишет в state.log, какой рантайм загрузился (Cpu или CpuNoAvx).</summary>
+    private async Task PrepareSpeechAsync()
+    {
+        var ok = await _speech.PrepareAsync().ConfigureAwait(false);
+        StateLog(ok
+            ? $"речь: Whisper готова (рантайм {_speech.RuntimeName})"
+            : $"речь: Whisper не запустилась - {_speech.Error}");
     }
 
     /// <summary>Фоновый прогрев зрячей модели; повторный вызов не запускает второй параллельный прогрев.</summary>
